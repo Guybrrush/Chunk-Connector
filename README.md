@@ -1,0 +1,69 @@
+# Chunk Connector
+
+Link adjacent chunks into a region that loads, starts ticking, and stops **as one unit**.
+
+## The problem
+
+Build a machine across a chunk border and it will eventually come back broken — a crane parked
+somewhere it should never have stopped, an assembly that kept turning long past its target.
+
+The cause isn't any one mod. Chunks start and stop ticking independently; a machine doesn't.
+Minecraft also has more than one "loaded" state — a chunk can hold its blocks and block entities
+while ticking none of them — so a machine's halves can genuinely be in different states at the
+same moment.
+
+When that happens, whichever half is still ticking **runs blind against a frozen counterpart**. A
+sequencer counts out instructions the assembly it drives never performed. A rotating part keeps
+turning with nothing left to tell it to stop. Nothing re-syncs afterwards, so the error is
+permanent and accumulates every time you walk away.
+
+## What this does
+
+A linked region is brought up with **every chunk inert** — loaded, but ticking nothing — and only
+begins ticking once all of them are present, all on the same tick. On the way out they stop
+together too. Nothing ever ticks against a frozen neighbour, so the desync has no window to occur
+in.
+
+**This is not a chunkloader.** A region holds chunks only while a player is near enough that they
+were about to load anyway, and releases everything once nobody is around. Away from players it
+costs nothing — which is what makes it defensible on servers where always-on loaders aren't.
+
+## Using it
+
+Craft a **Chunk Linker** and hold it:
+
+- **Right-click** a block — adds that chunk to a region, connecting it to an adjacent one if
+  there is one. Touching two of your regions merges them.
+- **Left-click** a block — removes that chunk from its region.
+
+Regions must be **orthogonally contiguous**. Removing a chunk from the middle of one splits it
+into two separate regions rather than refusing the edit.
+
+Linking grants no rights over the chunks — it doesn't claim, protect, or restrict building. For a
+shared build, one person links the whole thing and everyone else just builds.
+
+## Configuration
+
+Server-side (`serverconfig/chunkconnector-server.toml`):
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `accessMode` | `OWNER` | `EVERYONE`, `OWNER` (owner or operator removes), or `OPS_ONLY` |
+| `maxRegionSize` | 32 | Maximum chunks in one region |
+| `preloadMarginChunks` | 4 | Extra chunks beyond simulation distance at which a region wakes |
+
+`preloadMarginChunks` isn't a performance knob. Regions wake *before* a player is close enough to
+load any member themselves, so the whole region can be ready and start on one tick. Shrink it too
+far and the ragged start returns. Inert chunks cost almost nothing, so err generous.
+
+## Compatibility
+
+No mod dependencies and **no mixins**. Holding chunks inert uses vanilla's own chunk ticket
+levels rather than intercepting tick loops — which is where performance mods live — so this should
+sit alongside anything.
+
+Works with any machine that spans a chunk border, not just one mod's.
+
+## Status
+
+Early. The core works; the in-world region highlight and the admin screen aren't built yet.
