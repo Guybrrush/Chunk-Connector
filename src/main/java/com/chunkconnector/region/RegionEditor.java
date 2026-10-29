@@ -13,6 +13,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.ChunkPos;
 
 import com.chunkconnector.Config;
+import com.chunkconnector.network.RegionSync;
 
 // All the rules for editing regions, in one place so the wand's two buttons cannot drift apart.
 //
@@ -105,6 +106,11 @@ public class RegionEditor {
             store.reindex(target);
         }
 
+        // Clients draw the highlight from their own copy of the regions, so every edit has to be
+        // republished - and to everyone in the dimension, not just the editor. Done here rather
+        // than at the call sites so no future way of editing a region can forget it.
+        RegionSync.sendToAll(level);
+
         Component message = Component.literal(target.size() + "/" + cap);
         if (mine.size() > 1) {
             message = Component.literal("Merged " + mine.size() + " regions — " + target.size() + "/" + cap);
@@ -131,6 +137,7 @@ public class RegionEditor {
 
         activator.forget(level, region);
         List<ChunkRegion> result = store.removeChunkAndSplit(region, pos);
+        RegionSync.sendToAll(level);
         int cap = Config.MAX_REGION_SIZE.get();
 
         if (result.isEmpty()) {
