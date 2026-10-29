@@ -36,8 +36,13 @@ Craft a **Chunk Linker** and hold it:
   there is one. Touching two of your regions merges them.
 - **Left-click** a block — removes that chunk from its region.
 
+While the Linker is in your hand, every region nearby is outlined in the world — its border only,
+as a fence at eye level, in a colour of its own. Other players' regions show up faded.
+
 Regions must be **orthogonally contiguous**. Removing a chunk from the middle of one splits it
-into two separate regions rather than refusing the edit.
+into two separate regions rather than refusing the edit. Watch the colours when you do: the two
+halves come back as two different ones, which is the warning that anything spanning the split is
+no longer linked together.
 
 Linking grants no rights over the chunks — it doesn't claim, protect, or restrict building. For a
 shared build, one person links the whole thing and everyone else just builds.
@@ -66,4 +71,10 @@ Works with any machine that spans a chunk border, not just one mod's.
 
 ## Status
 
-Early. The core works; the in-world region highlight and the admin screen aren't built yet.
+Early. The core and the in-world highlight work. Still missing: the admin screen, a command to
+change `accessMode` without editing the file, and a readout of a region's size and owner when you
+point at one.
+
+One known gap: a player who teleports or logs in next to a region skips the pre-load margin, so
+that region gets a single ragged start. Closing it properly would mean a mixin, which isn't worth
+trading the compatibility for.
