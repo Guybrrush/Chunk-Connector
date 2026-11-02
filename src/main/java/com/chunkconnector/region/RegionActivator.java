@@ -57,6 +57,20 @@ import com.chunkconnector.Config;
 // members never entity ticking. Scheduled block ticks would survive that, but every contraption in
 // motion is an entity, so Create's moving machines would freeze: the headline case. A border that
 // ticks is the cheaper compromise.
+//
+// WHAT "ALL AT ONCE" IS AND IS NOT. Within a tick, ServerLevel runs scheduled block ticks BEFORE
+// the chunk source updates ticket levels, and block entities and entities after it. So on the tick
+// a region is promoted, its block entities and entities begin and its scheduled block ticks begin
+// one tick later; random ticks and spawning wait on a per-chunk future and may also be a tick
+// behind. Those offsets are a property of the tick itself and apply to every member equally, so
+// nothing inside a region is ever out of step with anything else inside it - which is the promise.
+//
+// The one genuine hole is not here but in anyPlayerNear: a player already standing in a region when
+// it wakes is holding their own PLAYER ticket, and tickets take the minimum, so the members near
+// them tick while the far ones are still inert. PRELOAD_MARGIN exists to make that unreachable by
+// walking - a region wakes simulationDistance + margin chunks out, finishing long before a player's
+// own tickets can reach a member. Logging in or teleporting into one skips the approach, and gets a
+// single ragged start.
 public class RegionActivator {
     private static final TicketType<ChunkPos> TICKET =
             TicketType.create("chunkconnector:region", Comparator.comparingLong(ChunkPos::toLong));
@@ -123,9 +137,30 @@ public class RegionActivator {
                         applyTickets(level, region, INERT, false);
                         held.enter(State.DORMANT);
                     } else if (allPresent(level, region)) {
-                        // The atomic promotion. Dropping the inert tickets and adding the ticking
-                        // ones in the same tick nets out to a single level change per chunk, so
-                        // the region starts ticking all at once rather than chunk by chunk.
+                        // THE ATOMIC PROMOTION. Three vanilla facts make this land on one tick for
+                        // the whole region, and all three have to hold - breaking any one of them
+                        // reintroduces a per-chunk stagger that would be very hard to see:
+                        //
+                        // 1. Nothing is applied until the next DistanceManager.runAllUpdates. Both
+                        //    calls below only queue work, so the removal's higher level is
+                        //    superseded by the addition's lower one before anything reads it. The
+                        //    chunk goes 33 -> 31 in one step and never shows an intermediate.
+                        // 2. runAllUpdates resolves the whole queue in one synchronous pass -
+                        //    tickingTicketsTracker.runAllUpdates() first, then
+                        //    ticketTracker.runDistanceUpdates(Integer.MAX_VALUE), an unbounded
+                        //    budget. Every member's level flips inside that one call, and
+                        //    ServerChunkCache.tick runs it before it ticks anything.
+                        // 3. What gates a chunk's contents is only that level. Block entity
+                        //    tickers and tick containers are registered when a chunk reaches FULL
+                        //    (ChunkStatusTasks), which is during WARMING - so by now every member
+                        //    is already registered and waiting, and the sole remaining gate is
+                        //    ServerLevel.shouldTickBlocksAt, a synchronous read of the tracker
+                        //    from 2. No per-chunk future stands between a member and its first
+                        //    tick.
+                        //
+                        // Hence: do not split these two calls across ticks, and do not move this to
+                        // ServerTickEvent.Pre expecting it to be equivalent - Post guarantees no
+                        // level has ticked between the queueing and the apply.
                         applyTickets(level, region, INERT, false);
                         applyTickets(level, region, TICKING, true);
                         held.enter(State.ACTIVE);
