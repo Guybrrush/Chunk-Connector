@@ -15,19 +15,34 @@ public class Config {
     // Either players manage their own regions or the whole feature is operator-managed.
     public enum AccessMode {
         // Anyone may create, and anyone may remove anyone's.
-        EVERYONE,
+        EVERYONE("anyone creates, anyone removes"),
         // Anyone may create; only the owner (or an operator) may remove. The sensible default.
-        OWNER,
+        OWNER("anyone creates, only the owner or an operator removes"),
         // Operators only, for both. For curated servers that want regions around their own public
         // builds without players making their own.
-        OPS_ONLY
+        OPS_ONLY("operators only, for both");
+
+        private final String summary;
+
+        AccessMode(String summary) {
+            this.summary = summary;
+        }
+
+        // Used for both the config file comment and what /ckc access prints, so the explanation a
+        // server owner reads in the file is the one the command gives them.
+        public String summary() {
+            return summary;
+        }
     }
 
     public static final ModConfigSpec.EnumValue<AccessMode> ACCESS_MODE = BUILDER
             .comment("Who may create and remove linked regions.",
-                    "EVERYONE  - anyone creates, anyone removes",
-                    "OWNER     - anyone creates, only the owner or an operator removes",
-                    "OPS_ONLY  - operators only, for both")
+                    "EVERYONE  - " + AccessMode.EVERYONE.summary(),
+                    "OWNER     - " + AccessMode.OWNER.summary(),
+                    "OPS_ONLY  - " + AccessMode.OPS_ONLY.summary())
+            // No worldRestart()/gameRestart(), which leaves the spec at RestartType.NONE - that is
+            // what lets /ckc access update the cached value immediately rather than writing a file
+            // nothing re-reads until the world is reloaded.
             .defineEnum("accessMode", AccessMode.OWNER);
 
     // A cap is necessary rather than merely tidy: every chunk in an active region is a chunk being

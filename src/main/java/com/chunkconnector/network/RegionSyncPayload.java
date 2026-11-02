@@ -24,7 +24,10 @@ import com.chunkconnector.ChunkConnector;
 // Scope is the player's current dimension rather than a radius around them. Simpler, and correct
 // for the single-player and small-server case this is built for; a server with very many regions
 // would want a distance filter, which is a change to this one method rather than to the protocol.
-public record RegionSyncPayload(List<Entry> regions) implements CustomPacketPayload {
+// maxRegionSize rides along because it is server config and the readout shows "n/x" - without the
+// cap the client could only ever report half of that. It costs a couple of bytes per sync and saves
+// the client guessing at a value only the server knows.
+public record RegionSyncPayload(int maxRegionSize, List<Entry> regions) implements CustomPacketPayload {
 
     // ownedByViewer is resolved server-side rather than sent as a raw owner UUID: the client only
     // ever needs the yes/no to pick a colour, and the name for display, so the UUID itself would be
@@ -39,6 +42,7 @@ public record RegionSyncPayload(List<Entry> regions) implements CustomPacketPayl
     // and a manual pair reads more clearly than the nested StreamCodec composition would.
     public static final StreamCodec<FriendlyByteBuf, RegionSyncPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {
+                buf.writeVarInt(payload.maxRegionSize());
                 buf.writeVarInt(payload.regions().size());
                 for (Entry entry : payload.regions()) {
                     buf.writeUUID(entry.id());
@@ -51,6 +55,7 @@ public record RegionSyncPayload(List<Entry> regions) implements CustomPacketPayl
                 }
             },
             buf -> {
+                int maxRegionSize = buf.readVarInt();
                 int count = buf.readVarInt();
                 List<Entry> entries = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
@@ -64,7 +69,7 @@ public record RegionSyncPayload(List<Entry> regions) implements CustomPacketPayl
                     }
                     entries.add(new Entry(id, owner, mine, chunks));
                 }
-                return new RegionSyncPayload(entries);
+                return new RegionSyncPayload(maxRegionSize, entries);
             });
 
     @Override

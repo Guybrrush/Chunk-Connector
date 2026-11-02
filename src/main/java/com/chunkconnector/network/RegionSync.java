@@ -12,6 +12,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.Config;
 import com.chunkconnector.region.ChunkRegion;
 import com.chunkconnector.region.RegionEditor;
 import com.chunkconnector.region.RegionStore;
@@ -38,7 +39,7 @@ public class RegionSync {
                     region.owner().equals(player.getUUID()),
                     packed));
         }
-        PacketDistributor.sendToPlayer(player, new RegionSyncPayload(entries));
+        PacketDistributor.sendToPlayer(player, new RegionSyncPayload(Config.MAX_REGION_SIZE.get(), entries));
     }
 
     // After an edit, everyone in that dimension needs the new picture - not just the editor.

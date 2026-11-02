@@ -21,6 +21,10 @@ public final class ClientRegionCache {
     private static final List<Entry> REGIONS = new ArrayList<>();
     private static final Map<Long, Entry> BY_CHUNK = new HashMap<>();
 
+    // Server config, so it arrives with the sync rather than being guessed at. Zero until the first
+    // one lands, which the readout treats as "not known yet" rather than printing n/0.
+    private static int maxRegionSize;
+
     // chunks is kept for iteration and members for lookup: the highlight walks every chunk and
     // asks about each of its four neighbours, so a membership test runs four times per chunk per
     // frame and wants to be a hash lookup rather than a list scan.
@@ -34,6 +38,7 @@ public final class ClientRegionCache {
     public static void accept(RegionSyncPayload payload) {
         REGIONS.clear();
         BY_CHUNK.clear();
+        maxRegionSize = payload.maxRegionSize();
         for (RegionSyncPayload.Entry raw : payload.regions()) {
             List<ChunkPos> chunks = new ArrayList<>(raw.chunks().length);
             Set<Long> members = new HashSet<>(raw.chunks().length * 2);
@@ -64,6 +69,11 @@ public final class ClientRegionCache {
     public static void clear() {
         REGIONS.clear();
         BY_CHUNK.clear();
+        maxRegionSize = 0;
+    }
+
+    public static int maxRegionSize() {
+        return maxRegionSize;
     }
 
     // A stable colour per region, derived from its id so it survives relogs and never shuffles

@@ -43,7 +43,12 @@ Craft a **Chunk Linker** and hold it:
 - **Left-click** a block — removes that chunk from its region.
 
 While the Linker is in your hand, every region nearby is outlined in the world — its border only,
-as a fence at eye level, in a colour of its own. Other players' regions show up faded.
+as a fence at eye level, in a colour of its own. Other players' regions show up faded. Point at a
+linked chunk and its size and owner appear above the hotbar, tinted to match its outline:
+
+```
+17/32 — Steve
+```
 
 Regions must be **orthogonally contiguous**. Removing a chunk from the middle of one splits it
 into two separate regions rather than refusing the edit. Watch the colours when you do: the two
@@ -113,6 +118,13 @@ taken away on their next click.
 
 Server-side (`serverconfig/chunkconnector-server.toml`):
 
+`accessMode` can also be changed without a restart, and `/ckc access` on its own reports the current
+one:
+
+```bash
+/ckc access ops_only
+```
+
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `accessMode` | `OWNER` | `EVERYONE`, `OWNER` (owner or operator removes), or `OPS_ONLY` |
@@ -133,9 +145,8 @@ Works with any machine that spans a chunk border, not just one mod's.
 
 ## Status
 
-Early. The core, the in-world highlight, the chunk map and the admin panel work. Still missing: a
-command to change `accessMode` without editing the file, and a readout of a region's size and
-owner when you point at one.
+Early, but feature-complete for what it set out to do: linking, the in-world highlight and
+readout, the chunk map, the admin panel and the access command all work.
 
 One known gap: a player who teleports or logs in next to a region skips the pre-load margin, so
 that region gets a single ragged start. Closing it properly would mean a mixin, which isn't worth

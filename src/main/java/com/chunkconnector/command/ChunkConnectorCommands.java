@@ -4,17 +4,21 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
+import java.util.Locale;
+
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
 import com.chunkconnector.ChunkConnectorEvents;
+import com.chunkconnector.Config;
 import com.chunkconnector.admin.AdminService;
 import com.chunkconnector.debug.ChunkDebugTracker;
 
 // /ckc map on [radius] | off
 // /ckc admin_panel on | off
+// /ckc access [everyone | owner | ops_only]
 //
 // on and off are literals rather than a boolean argument, so tab completion offers the two words
 // that actually mean something here instead of true and false.
@@ -23,7 +27,45 @@ public final class ChunkConnectorCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("ckc")
                 .then(map())
-                .then(adminPanel()));
+                .then(adminPanel())
+                .then(access()));
+    }
+
+    // Operators only: this is server policy, not a personal preference.
+    //
+    // The modes are enumerated from AccessMode rather than written out, so a mode added later turns
+    // up here as a completion without anyone remembering to add it.
+    private static LiteralArgumentBuilder<CommandSourceStack> access() {
+        LiteralArgumentBuilder<CommandSourceStack> node = Commands.literal("access")
+                .requires(source -> source.hasPermission(2))
+                .executes(context -> reportAccess(context.getSource()));
+        for (Config.AccessMode mode : Config.AccessMode.values()) {
+            node.then(Commands.literal(mode.name().toLowerCase(Locale.ROOT))
+                    .executes(context -> setAccess(context.getSource(), mode)));
+        }
+        return node;
+    }
+
+    private static int reportAccess(CommandSourceStack source) {
+        Config.AccessMode mode = Config.ACCESS_MODE.get();
+        source.sendSuccess(() -> Component.literal("Access: " + mode.name() + " — " + mode.summary()), false);
+        return 1;
+    }
+
+    private static int setAccess(CommandSourceStack source, Config.AccessMode mode) {
+        if (Config.ACCESS_MODE.get() == mode) {
+            source.sendSuccess(() -> Component.literal("Access was already " + mode.name() + "."), false);
+            return 0;
+        }
+        Config.ACCESS_MODE.set(mode);
+        // Written through to the world's serverconfig file, so the change survives a restart rather
+        // than quietly reverting the next time the world loads.
+        Config.ACCESS_MODE.save();
+
+        // Broadcast to operators: it changes what every player on the server is allowed to do, so
+        // the other admins should see it happen.
+        source.sendSuccess(() -> Component.literal("Access: " + mode.name() + " — " + mode.summary()), true);
+        return 1;
     }
 
     // Open to anyone. It shows a player the load state of the chunks around themselves, which is
