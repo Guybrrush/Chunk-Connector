@@ -65,12 +65,26 @@ import com.chunkconnector.Config;
 // behind. Those offsets are a property of the tick itself and apply to every member equally, so
 // nothing inside a region is ever out of step with anything else inside it - which is the promise.
 //
-// The one genuine hole is not here but in anyPlayerNear: a player already standing in a region when
-// it wakes is holding their own PLAYER ticket, and tickets take the minimum, so the members near
-// them tick while the far ones are still inert. PRELOAD_MARGIN exists to make that unreachable by
-// walking - a region wakes simulationDistance + margin chunks out, finishing long before a player's
-// own tickets can reach a member. Logging in or teleporting into one skips the approach, and gets a
-// single ragged start.
+// THE ONE GENUINE HOLE is not the promotion but WARMING, and only while a player stands inside the
+// region. A region can never be DORMANT underneath someone - anyPlayerNear measures zero - so the
+// only question is how one comes to be WARMING under them. Three ways in, and walking is not one:
+//
+//   - Logging in inside it, or teleporting in. Their PLAYER ticket is already there when the region
+//     first evaluates, and tickets take the minimum, so members near them tick while the far ones
+//     are still inert.
+//   - Editing it. RegionEditor calls forget() first, which releases the tickets outright, so the
+//     region re-warms with the player standing in it. This is the routine one: it happens every
+//     time a live region is extended.
+//
+// Walking in cannot do it, which is what PRELOAD_MARGIN buys: a region wakes simulationDistance +
+// margin chunks out and finishes warming long before a player's own tickets reach a member.
+//
+// The edit case costs exactly one tick. MinecraftServer.tickChildren ticks the levels, THEN handles
+// packets - so the click's forget() and the fresh inert tickets from the following
+// ServerTickEvent.Post are both queued for the same runAllUpdates and net to level 33. Members
+// outside the player's own range sit inert for that one tick, allPresent passes immediately since
+// they are still loaded, and they promote back together. Treating an edit as an atomic restart of
+// the whole region is the intent; one tick is what it costs.
 public class RegionActivator {
     private static final TicketType<ChunkPos> TICKET =
             TicketType.create("chunkconnector:region", Comparator.comparingLong(ChunkPos::toLong));
