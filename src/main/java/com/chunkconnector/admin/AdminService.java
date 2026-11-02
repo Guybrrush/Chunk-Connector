@@ -1,0 +1,158 @@
+package com.chunkconnector.admin;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import javax.annotation.Nullable;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import com.chunkconnector.ChunkConnectorEvents;
+import com.chunkconnector.network.AdminActionPayload;
+import com.chunkconnector.network.AdminDataPayload;
+import com.chunkconnector.network.RegionSync;
+import com.chunkconnector.region.ChunkRegion;
+import com.chunkconnector.region.RegionEditor;
+import com.chunkconnector.region.RegionStore;
+
+// The server half of the admin panel.
+//
+// EVERY entry point re-checks permission. The command that opens the panel is gated, but a packet
+// is not a command - anything can send one, in any order, at any time, whether or not the panel was
+// ever opened. So the gate lives here, on each action, rather than on the way in.
+public final class AdminService {
+
+    private static final int PERMISSION = 2;
+
+    public static boolean mayUse(ServerPlayer player) {
+        return player.hasPermissions(PERMISSION);
+    }
+
+    public static void open(ServerPlayer player) {
+        send(player, true);
+    }
+
+    public static void close(ServerPlayer player) {
+        PacketDistributor.sendToPlayer(player, new AdminDataPayload(false, List.of()));
+    }
+
+    public static void handle(ServerPlayer player, AdminActionPayload payload) {
+        if (!mayUse(player)) {
+            // Closed rather than merely refused: if the client is showing a panel it should not
+            // have, the right answer is to take it away, not to argue with it.
+            close(player);
+            return;
+        }
+        switch (payload.action()) {
+            case REFRESH -> send(player, true);
+            case TELEPORT -> teleport(player, payload.regionId());
+            case DELETE -> delete(player, payload.regionId());
+        }
+    }
+
+    private static void teleport(ServerPlayer player, UUID regionId) {
+        Located located = find(player.server, regionId);
+        if (located == null) {
+            // Gone since the panel was drawn. Refreshing says so better than a message would.
+            send(player, true);
+            return;
+        }
+        ChunkPos anchor = anchorOf(located.region());
+        int x = anchor.getMiddleBlockX();
+        int z = anchor.getMiddleBlockZ();
+        // Loads the chunk if it is not already, which is fine - it is about to be stood in.
+        int y = located.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+
+        player.teleportTo(located.level(), x + 0.5, y, z + 0.5, player.getYRot(), player.getXRot());
+        player.sendSystemMessage(Component.literal("Teleported to "
+                        + RegionEditor.resolveName(located.level(), located.region().owner())
+                        + "'s region in " + located.level().dimension().location())
+                .withStyle(ChatFormatting.GRAY));
+        // Closed, not refreshed. The client shuts the panel when it asks to be moved, and a
+        // refresh would have the server open it straight back up over wherever it just landed.
+        close(player);
+    }
+
+    private static void delete(ServerPlayer player, UUID regionId) {
+        Located located = find(player.server, regionId);
+        if (located == null) {
+            send(player, true);
+            return;
+        }
+        ServerLevel level = located.level();
+        ChunkRegion region = located.region();
+        String owner = RegionEditor.resolveName(level, region.owner());
+        int size = region.size();
+
+        // forget() before the store removal, so the tickets are released while the region still
+        // knows which chunks it held. Removing it first would strand them until a restart.
+        ChunkConnectorEvents.activator().forget(level, region);
+        RegionStore.get(level).removeRegion(region);
+        RegionSync.sendToAll(level);
+
+        player.sendSystemMessage(Component.literal(
+                        "Removed " + owner + "'s " + size + " chunk region in " + level.dimension().location())
+                .withStyle(ChatFormatting.GRAY));
+        send(player, true);
+    }
+
+    private static void send(ServerPlayer player, boolean open) {
+        PacketDistributor.sendToPlayer(player, new AdminDataPayload(open, gather(player.server)));
+    }
+
+    private static List<AdminDataPayload.Entry> gather(MinecraftServer server) {
+        List<AdminDataPayload.Entry> entries = new ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            for (ChunkRegion region : RegionStore.get(level).regions()) {
+                ChunkPos anchor = anchorOf(region);
+                entries.add(new AdminDataPayload.Entry(
+                        region.id(),
+                        region.owner(),
+                        RegionEditor.resolveName(level, region.owner()),
+                        level.dimension().location(),
+                        region.size(),
+                        anchor.x,
+                        anchor.z,
+                        ChunkConnectorEvents.activator().stateName(level, region)));
+            }
+        }
+        return entries;
+    }
+
+    // Lowest packed position, so a region always reports the same anchor. An arbitrary-but-stable
+    // choice beats a "first" that depends on hash order and moves between refreshes.
+    private static ChunkPos anchorOf(ChunkRegion region) {
+        ChunkPos best = null;
+        for (ChunkPos pos : region.chunks()) {
+            if (best == null || pos.toLong() < best.toLong()) {
+                best = pos;
+            }
+        }
+        return best == null ? new ChunkPos(0, 0) : best;
+    }
+
+    @Nullable
+    private static Located find(MinecraftServer server, UUID regionId) {
+        for (ServerLevel level : server.getAllLevels()) {
+            ChunkRegion region = RegionStore.get(level).byId(regionId);
+            if (region != null) {
+                return new Located(level, region);
+            }
+        }
+        return null;
+    }
+
+    private record Located(ServerLevel level, ChunkRegion region) {
+    }
+
+    private AdminService() {
+    }
+}

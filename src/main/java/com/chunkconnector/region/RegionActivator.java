@@ -242,6 +242,13 @@ public class RegionActivator {
         }
     }
 
+    // For the admin panel. A region with no entry has never been evaluated on this level, which is
+    // indistinguishable from dormant - no tickets either way.
+    public String stateName(ServerLevel level, ChunkRegion region) {
+        Held held = statesFor(level).get(region.id());
+        return held == null ? State.DORMANT.name() : held.state.name();
+    }
+
     private Map<UUID, Held> statesFor(ServerLevel level) {
         return states.computeIfAbsent(level.dimension(), key -> new HashMap<>());
     }

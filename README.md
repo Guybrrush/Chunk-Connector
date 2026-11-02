@@ -56,7 +56,7 @@ shared build, one person links the whole thing and everyone else just builds.
 ## Seeing what's going on
 
 ```
-/chunkconnector debug true
+/ckc map on
 ```
 
 Puts a chunk map in the bottom-right corner, 25×25 chunks centred on you, updating four times a
@@ -67,7 +67,7 @@ thing you most want to check, so the radius is an optional second argument — u
 grid:
 
 ```bash
-/chunkconnector debug true 24
+/ckc map on 24
 ```
 
 The overlay shrinks its cells to fit the screen rather than spilling off it. Don't reach for a
@@ -88,6 +88,26 @@ level on the server:
 Keeping the two apart is the point: "linked" and "ticking" coming apart is the whole class of
 problem here, and one colour per cell would hide the disagreement worth seeing. A healthy region is
 its own colour with green marks throughout, ringed by yellow.
+
+## Administering it
+
+```bash
+/ckc admin_panel on
+```
+
+Operators only. Lists every region on the server, across all dimensions, grouped by who linked it
+and sorted by how much they hold — because the first question is almost always *who is using the
+most*. Click an owner to see their regions, each with its size, dimension, position, and what it's
+currently doing (`DORMANT` / `WARMING` / `ACTIVE`).
+
+Two actions per region: **Go** teleports you there, and **Delete** removes it — twice, since the
+button asks for confirmation first.
+
+The panel decides nothing for itself. Every button sends a request and redraws from the list the
+server sends back, so what you're looking at is always what the server just said. Permission is
+re-checked on **every action**, not just on the command that opened the panel: a packet isn't a
+command, and anything can send one. An operator who loses permission mid-session has the panel
+taken away on their next click.
 
 ## Configuration
 
@@ -113,9 +133,9 @@ Works with any machine that spans a chunk border, not just one mod's.
 
 ## Status
 
-Early. The core, the in-world highlight and the debug overlay work. Still missing: the admin
-screen, a command to change `accessMode` without editing the file, and a readout of a region's
-size and owner when you point at one.
+Early. The core, the in-world highlight, the chunk map and the admin panel work. Still missing: a
+command to change `accessMode` without editing the file, and a readout of a region's size and
+owner when you point at one.
 
 One known gap: a player who teleports or logs in next to a region skips the pre-load margin, so
 that region gets a single ragged start. Closing it properly would mean a mixin, which isn't worth

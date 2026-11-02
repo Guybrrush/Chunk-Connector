@@ -19,5 +19,6 @@ public class ChunkConnectorClient {
         // packet could arrive, so there is nothing to wait for a setup event for.
         Payloads.onRegionSync = ClientRegionCache::accept;
         Payloads.onChunkDebug = ClientChunkDebug::accept;
+        Payloads.onAdminData = ClientAdminData::accept;
     }
 }
