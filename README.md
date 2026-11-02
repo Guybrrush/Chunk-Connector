@@ -53,6 +53,30 @@ no longer linked together.
 Linking grants no rights over the chunks — it doesn't claim, protect, or restrict building. For a
 shared build, one person links the whole thing and everyone else just builds.
 
+## Seeing what's going on
+
+```
+/chunkconnector debug true
+```
+
+Puts a chunk map in the bottom-right corner, 25×25 chunks centred on you, updating four times a
+second. Available to anyone — it only reveals the state of the chunks around yourself.
+
+Each cell says two separate things. The **fill** is what the chunk belongs to: grey for unlinked,
+the region's own colour otherwise. The **mark** is what the chunk is doing, read off its ticket
+level on the server:
+
+| mark | state | meaning |
+| --- | --- | --- |
+| *(none)* | not loaded | nothing there |
+| red `+` | `FULL` | loaded, ticking nothing |
+| yellow `+` | `BLOCK_TICKING` | block entities tick, entities don't — this is a region's border |
+| green `+` | `ENTITY_TICKING` | fully running |
+
+Keeping the two apart is the point: "linked" and "ticking" coming apart is the whole class of
+problem here, and one colour per cell would hide the disagreement worth seeing. A healthy region is
+its own colour with green marks throughout, ringed by yellow.
+
 ## Configuration
 
 Server-side (`serverconfig/chunkconnector-server.toml`):
@@ -77,9 +101,9 @@ Works with any machine that spans a chunk border, not just one mod's.
 
 ## Status
 
-Early. The core and the in-world highlight work. Still missing: the admin screen, a command to
-change `accessMode` without editing the file, and a readout of a region's size and owner when you
-point at one.
+Early. The core, the in-world highlight and the debug overlay work. Still missing: the admin
+screen, a command to change `accessMode` without editing the file, and a readout of a region's
+size and owner when you point at one.
 
 One known gap: a player who teleports or logs in next to a region skips the pre-load margin, so
 that region gets a single ragged start. Closing it properly would mean a mixin, which isn't worth

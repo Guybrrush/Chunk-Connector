@@ -2,7 +2,6 @@ package com.chunkconnector.network;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,29 +10,16 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.region.ChunkRegion;
 import com.chunkconnector.region.RegionEditor;
 import com.chunkconnector.region.RegionStore;
 
+// Publishing regions to the clients that draw them. Registration of the payload itself lives in
+// Payloads, with the rest of them.
 @EventBusSubscriber(modid = ChunkConnector.MODID)
 public class RegionSync {
-
-    // Set by the client during setup. Common code (this class loads on a dedicated server too)
-    // must never reference client classes directly, so the handler is injected as a plain
-    // Consumer instead of imported.
-    public static Consumer<RegionSyncPayload> onReceived = payload -> {
-    };
-
-    @SubscribeEvent
-    public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
-        registrar.playToClient(RegionSyncPayload.TYPE, RegionSyncPayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(() -> onReceived.accept(payload)));
-    }
 
     public static void sendTo(ServerPlayer player) {
         ServerLevel level = player.serverLevel();

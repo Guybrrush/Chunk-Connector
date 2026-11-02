@@ -5,10 +5,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import com.chunkconnector.command.ChunkConnectorCommands;
+import com.chunkconnector.debug.ChunkDebugTracker;
 import com.chunkconnector.item.ChunkLinkerItem;
 import com.chunkconnector.region.RegionActivator;
 import com.chunkconnector.region.RegionEditor;
@@ -16,12 +20,22 @@ import com.chunkconnector.region.RegionEditor;
 @EventBusSubscriber(modid = ChunkConnector.MODID)
 public class ChunkConnectorEvents {
 
-    // One activator serves every dimension: its state is keyed by region UUID, and those are
-    // unique across levels, so there is nothing to collide.
+    // One activator serves every dimension, keeping its state split by level internally.
     private static final RegionActivator ACTIVATOR = new RegionActivator();
+
+    private static final ChunkDebugTracker DEBUG = new ChunkDebugTracker();
 
     public static RegionActivator activator() {
         return ACTIVATOR;
+    }
+
+    public static ChunkDebugTracker debugTracker() {
+        return DEBUG;
+    }
+
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        ChunkConnectorCommands.register(event.getDispatcher());
     }
 
     // Driven every tick rather than on an interval. The whole point is that regions come up on a
@@ -32,7 +46,17 @@ public class ChunkConnectorEvents {
     public static void onServerTick(ServerTickEvent.Post event) {
         for (ServerLevel level : event.getServer().getAllLevels()) {
             ACTIVATOR.tick(level);
+            // After the activator, so the overlay shows the state the activator has just settled on
+            // rather than the one it is about to leave.
+            DEBUG.tick(level);
         }
+    }
+
+    // The overlay is per-player runtime state, so a departing player should not leave an entry
+    // behind for whoever next joins with their UUID recycled by a profile change.
+    @SubscribeEvent
+    public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        DEBUG.forget(event.getEntity().getUUID());
     }
 
     // Left-click is an attack, so it never reaches the item's use path. Cancelling also stops the
