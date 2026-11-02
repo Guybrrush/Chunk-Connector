@@ -1,7 +1,7 @@
 package com.chunkconnector.debug;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
@@ -22,30 +22,33 @@ import com.chunkconnector.network.ChunkDebugPayload;
 // need is a second opinion, not a prettier view of the same assumption.
 public class ChunkDebugTracker {
 
-    // 25x25 chunks. Wide enough to hold a region and the border it ticks, small enough to stay
-    // legible in a screen corner at a few pixels per chunk.
-    public static final int RADIUS = 12;
+    // 25x25 chunks: enough to hold a region and the border it ticks, and small enough to read.
+    public static final int DEFAULT_RADIUS = 12;
+
+    // 65x65. Past this the grid stops being something you can take in at a glance, and the overlay
+    // has to shrink its cells so far that a chunk is a few pixels. The payload stays small either
+    // way - one byte a chunk, so even the largest grid is about 4kB a send.
+    public static final int MAX_RADIUS = 32;
 
     // Every quarter second. Chunk states change when a player moves or a region wakes, neither of
-    // which needs per-tick fidelity, and a full grid is a few hundred bytes.
+    // which needs per-tick fidelity.
     private static final int INTERVAL_TICKS = 5;
 
-    private final Set<UUID> watching = new HashSet<>();
+    // Radius per watcher rather than a shared setting: the useful radius depends on what you are
+    // looking at, and two people debugging different things should not fight over it.
+    private final Map<UUID, Integer> watching = new HashMap<>();
 
-    // Returns false if the setting was already what was asked for, so the command can say so
-    // instead of pretending something happened.
-    public boolean setWatching(ServerPlayer player, boolean enabled) {
-        boolean changed = enabled ? watching.add(player.getUUID()) : watching.remove(player.getUUID());
-        if (changed && enabled) {
-            // Straight away, so the overlay never appears blank and leaves the player wondering
-            // whether the command took.
-            send(player);
+    // Returns false when nothing changed, so the command can say so instead of pretending.
+    public boolean setWatching(ServerPlayer player, boolean enabled, int radius) {
+        if (!enabled) {
+            return watching.remove(player.getUUID()) != null;
         }
-        return changed;
-    }
-
-    public boolean isWatching(ServerPlayer player) {
-        return watching.contains(player.getUUID());
+        Integer previous = watching.put(player.getUUID(), radius);
+        // Always sent, even when the setting is unchanged: it means turning the overlay on shows
+        // something immediately, and re-running with a new radius takes effect on the same tick
+        // rather than after the next interval.
+        send(player, radius);
+        return previous == null || previous != radius;
     }
 
     public void forget(UUID id) {
@@ -57,27 +60,28 @@ public class ChunkDebugTracker {
             return;
         }
         for (ServerPlayer player : level.players()) {
-            if (watching.contains(player.getUUID())) {
-                send(player);
+            Integer radius = watching.get(player.getUUID());
+            if (radius != null) {
+                send(player, radius);
             }
         }
     }
 
-    private void send(ServerPlayer player) {
+    private void send(ServerPlayer player, int radius) {
         ServerLevel level = player.serverLevel();
         ChunkPos centre = player.chunkPosition();
-        int span = RADIUS * 2 + 1;
+        int span = radius * 2 + 1;
         byte[] states = new byte[span * span];
 
         for (int row = 0; row < span; row++) {
-            int chunkZ = centre.z - RADIUS + row;
+            int chunkZ = centre.z - radius + row;
             for (int column = 0; column < span; column++) {
-                int chunkX = centre.x - RADIUS + column;
+                int chunkX = centre.x - radius + column;
                 states[row * span + column] = stateOf(level, chunkX, chunkZ);
             }
         }
 
-        PacketDistributor.sendToPlayer(player, new ChunkDebugPayload(centre.x, centre.z, RADIUS, states));
+        PacketDistributor.sendToPlayer(player, new ChunkDebugPayload(centre.x, centre.z, radius, states));
     }
 
     private byte stateOf(ServerLevel level, int chunkX, int chunkZ) {

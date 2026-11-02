@@ -2,6 +2,7 @@ package com.chunkconnector.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -22,10 +23,14 @@ import com.chunkconnector.network.ChunkDebugPayload;
 @EventBusSubscriber(modid = ChunkConnector.MODID, value = Dist.CLIENT)
 public final class ChunkDebugOverlay {
 
-    private static final int CELL = 7;
-    // One pixel of the panel's background shows between cells, which is where the grid lines come
-    // from - cheaper and crisper than drawing them.
-    private static final int FILL = CELL - 1;
+    private static final int MAX_CELL = 7;
+    // Below four pixels a cell is a fill and a mark sharing three usable pixels, which is the point
+    // at which the grid stops saying anything. A grid that would need smaller cells is drawn bigger
+    // and allowed to take more of the screen instead - the player asked for that radius.
+    private static final int MIN_CELL = 4;
+    // How much of the screen's shorter side the panel may take before cells start shrinking.
+    private static final float MAX_SCREEN_FRACTION = 0.42F;
+
     private static final int PAD = 3;
     private static final int MARGIN = 4;
 
@@ -55,14 +60,20 @@ public final class ChunkDebugOverlay {
 
         GuiGraphics graphics = event.getGuiGraphics();
         int span = grid.span();
-        int gridSize = span * CELL - 1;
+        int available = (int) (Math.min(graphics.guiWidth(), graphics.guiHeight()) * MAX_SCREEN_FRACTION);
+        int cell = Mth.clamp(available / span, MIN_CELL, MAX_CELL);
+        // One pixel of the panel's background shows between cells, which is where the grid lines
+        // come from - cheaper and crisper than drawing them.
+        int fill = cell - 1;
+
+        int gridSize = span * cell - 1;
         int panel = gridSize + PAD * 2;
         int panelX = graphics.guiWidth() - MARGIN - panel;
         int panelY = graphics.guiHeight() - MARGIN - panel;
 
         graphics.fill(panelX, panelY, panelX + panel, panelY + panel, PANEL);
         graphics.drawString(minecraft.font,
-                "chunk " + grid.centreX() + ", " + grid.centreZ(),
+                "chunk " + grid.centreX() + ", " + grid.centreZ() + "  (" + span + "×" + span + ")",
                 panelX, panelY - 10, 0xFFCCCCCC);
 
         int gridX = panelX + PAD;
@@ -72,13 +83,13 @@ public final class ChunkDebugOverlay {
             int chunkZ = grid.centreZ() - grid.radius() + row;
             for (int column = 0; column < span; column++) {
                 int chunkX = grid.centreX() - grid.radius() + column;
-                cell(graphics, grid, gridX + column * CELL, gridY + row * CELL, chunkX, chunkZ);
+                cell(graphics, grid, gridX + column * cell, gridY + row * cell, fill, chunkX, chunkZ);
             }
         }
 
         // The player's own chunk, so the grid can be read against where you are standing. Drawn
         // last to sit over the cell fills around it.
-        outline(graphics, gridX + grid.radius() * CELL - 1, gridY + grid.radius() * CELL - 1, FILL + 2);
+        outline(graphics, gridX + grid.radius() * cell - 1, gridY + grid.radius() * cell - 1, fill + 2);
     }
 
     @SubscribeEvent
@@ -87,10 +98,10 @@ public final class ChunkDebugOverlay {
     }
 
     private static void cell(GuiGraphics graphics, ChunkDebugPayload grid,
-                             int x, int y, int chunkX, int chunkZ) {
+                             int x, int y, int size, int chunkX, int chunkZ) {
         ClientRegionCache.Entry region = ClientRegionCache.at(new ChunkPos(chunkX, chunkZ));
-        int fill = region == null ? UNLINKED : region.colour();
-        graphics.fill(x, y, x + FILL, y + FILL, dim(fill));
+        int background = region == null ? UNLINKED : region.colour();
+        graphics.fill(x, y, x + size, y + size, dim(background));
 
         int mark = switch (grid.at(chunkX, chunkZ)) {
             case ChunkDebugPayload.LOADED -> MARK_LOADED;
@@ -104,10 +115,13 @@ public final class ChunkDebugOverlay {
             return;
         }
 
-        // A plus rather than a cross: at six pixels a diagonal is three stair steps and reads as
-        // mud, while a plus stays square to the pixel grid at any GUI scale.
-        graphics.fill(x + 1, y + 2, x + FILL - 1, y + 3, mark);
-        graphics.fill(x + 2, y + 1, x + 3, y + FILL - 1, mark);
+        // A plus rather than a cross: at these sizes a diagonal is a few stair steps and reads as
+        // mud, while a plus stays square to the pixel grid at any GUI scale. Arms run the full
+        // width of the cell and are always one pixel thick, so the same shape survives down to a
+        // three-pixel cell with the corners still showing which region it belongs to.
+        int middle = size / 2;
+        graphics.fill(x, y + middle, x + size, y + middle + 1, mark);
+        graphics.fill(x + middle, y, x + middle + 1, y + size, mark);
     }
 
     private static void outline(GuiGraphics graphics, int x, int y, int size) {
