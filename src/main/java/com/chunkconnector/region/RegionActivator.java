@@ -5,12 +5,15 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 
+import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.Config;
 
 // Brings regions up and puts them back down, and is where this mod earns its existence.
@@ -52,85 +55,127 @@ public class RegionActivator {
         ACTIVE
     }
 
-    private final Map<UUID, State> states = new HashMap<>();
+    // A region stuck in WARMING this long has something wrong with it, not something slow.
+    private static final int STUCK_WARNING_TICKS = 600;
+
+    private static final class Held {
+        private State state = State.DORMANT;
+        private int ticks;
+        private boolean warned;
+
+        private void enter(State next) {
+            this.state = next;
+            this.ticks = 0;
+            this.warned = false;
+        }
+    }
+
+    // Split by dimension, NOT one flat map keyed by region id.
+    //
+    // Region ids are unique across levels, so one map looks like it would do - but RegionStore is
+    // per-level SavedData and tick() runs once per level per tick. A flat map cannot tell "this
+    // region was deleted" from "this region belongs to a level I am not looking at", so the
+    // housekeeping pass below would drop every other dimension's state on every tick. A region
+    // would then restart from DORMANT each tick, re-acquire its inert tickets, and never survive
+    // long enough in WARMING to be promoted: loaded forever, ticking never. That is the trap the
+    // class comment warns about, reached by way of a map key rather than a wrong distance.
+    private final Map<ResourceKey<Level>, Map<UUID, Held>> states = new HashMap<>();
 
     public void tick(ServerLevel level) {
         RegionStore store = RegionStore.get(level);
+        Map<UUID, Held> levelStates = statesFor(level);
         int margin = level.getServer().getPlayerList().getSimulationDistance()
                 + Config.PRELOAD_MARGIN.get();
 
         for (ChunkRegion region : store.regions()) {
-            State state = states.getOrDefault(region.id(), State.DORMANT);
+            Held held = levelStates.computeIfAbsent(region.id(), id -> new Held());
+            held.ticks++;
             boolean wanted = anyPlayerNear(level, region, margin);
 
-            switch (state) {
+            switch (held.state) {
                 case DORMANT -> {
                     if (wanted) {
                         applyTickets(level, region, INERT, true);
-                        states.put(region.id(), State.WARMING);
+                        held.enter(State.WARMING);
                     }
                 }
                 case WARMING -> {
                     if (!wanted) {
                         applyTickets(level, region, INERT, false);
-                        states.put(region.id(), State.DORMANT);
+                        held.enter(State.DORMANT);
                     } else if (allPresent(level, region)) {
                         // The atomic promotion. Dropping the inert tickets and adding the ticking
                         // ones in the same tick nets out to a single level change per chunk, so
                         // the region starts ticking all at once rather than chunk by chunk.
                         applyTickets(level, region, INERT, false);
                         applyTickets(level, region, TICKING, true);
-                        states.put(region.id(), State.ACTIVE);
+                        held.enter(State.ACTIVE);
+                    } else if (!held.warned && held.ticks > STUCK_WARNING_TICKS) {
+                        // Worth saying out loud, because the symptom is silence. A region that
+                        // never leaves WARMING is loaded and inert, which from inside the game is
+                        // indistinguishable from not being loaded at all: no machine runs, and
+                        // nothing complains.
+                        held.warned = true;
+                        ChunkConnector.LOGGER.warn(
+                                "Region {} in {} has waited {} ticks to start: {} of {} chunks never arrived."
+                                        + " Its chunks are loaded but ticking nothing.",
+                                region.id(), level.dimension().location(), held.ticks,
+                                missingCount(level, region), region.size());
                     }
                 }
                 case ACTIVE -> {
                     if (!wanted) {
                         applyTickets(level, region, TICKING, false);
-                        states.put(region.id(), State.DORMANT);
+                        held.enter(State.DORMANT);
                     }
                 }
             }
         }
 
-        // Regions deleted while held must not leak their tickets. Anything we still have state for
-        // that no longer exists gets released; without this, removing a region mid-session would
-        // pin its chunks until a restart.
-        states.keySet().removeIf(id -> {
-            if (store.byId(id) != null) {
-                return false;
-            }
-            return true;
-        });
+        // Housekeeping for regions that vanished without going through RegionEditor, which releases
+        // their tickets first. Only this level's own entries are eligible: an id missing from this
+        // store says nothing about a region in another dimension.
+        levelStates.keySet().removeIf(id -> store.byId(id) == null);
     }
 
     // Releases everything this activator is holding. Called on shutdown so a reload starts from a
     // clean slate rather than inheriting stale state.
     public void releaseAll(ServerLevel level) {
         RegionStore store = RegionStore.get(level);
-        for (Map.Entry<UUID, State> entry : states.entrySet()) {
+        Map<UUID, Held> levelStates = statesFor(level);
+        for (Map.Entry<UUID, Held> entry : levelStates.entrySet()) {
             ChunkRegion region = store.byId(entry.getKey());
             if (region == null) {
                 continue;
             }
-            switch (entry.getValue()) {
+            switch (entry.getValue().state) {
                 case WARMING -> applyTickets(level, region, INERT, false);
                 case ACTIVE -> applyTickets(level, region, TICKING, false);
                 case DORMANT -> {
                 }
             }
         }
-        states.clear();
+        // Only this level's entries: shutdown calls this once per level, and clearing the lot on
+        // the first call would leave every other dimension holding its tickets.
+        levelStates.clear();
     }
 
     // Called when a region's membership changes while it is held, so tickets follow the new shape
     // instead of pinning chunks that are no longer members.
     public void forget(ServerLevel level, ChunkRegion region) {
-        State state = states.remove(region.id());
-        if (state == State.WARMING) {
+        Held held = statesFor(level).remove(region.id());
+        if (held == null) {
+            return;
+        }
+        if (held.state == State.WARMING) {
             applyTickets(level, region, INERT, false);
-        } else if (state == State.ACTIVE) {
+        } else if (held.state == State.ACTIVE) {
             applyTickets(level, region, TICKING, false);
         }
+    }
+
+    private Map<UUID, Held> statesFor(ServerLevel level) {
+        return states.computeIfAbsent(level.dimension(), key -> new HashMap<>());
     }
 
     private void applyTickets(ServerLevel level, ChunkRegion region, int distance, boolean add) {
@@ -154,6 +199,19 @@ public class RegionActivator {
             }
         }
         return true;
+    }
+
+    // Only for the stuck-region warning, so the message can say how far off it is. The hot path
+    // uses allPresent, which stops at the first absent chunk.
+    private int missingCount(ServerLevel level, ChunkRegion region) {
+        ServerChunkCache source = level.getChunkSource();
+        int missing = 0;
+        for (ChunkPos pos : region.chunks()) {
+            if (source.getChunkNow(pos.x, pos.z) == null) {
+                missing++;
+            }
+        }
+        return missing;
     }
 
     // Proximity rather than "is it loaded": asking whether a chunk is loaded would be circular,
