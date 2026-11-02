@@ -155,6 +155,30 @@ public class RegionEditor {
                     + " — anything spanning the split is no longer linked together."));
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 0.5F, 1.0F);
+
+        if (bordersAnyRegion(store, pos)) {
+            // Said out loud because the alternative is a player concluding the tool is broken.
+            // Chunk ticket levels spread to neighbouring chunks, so a chunk touching a live region
+            // keeps block ticking no matter what it is a member of - see RegionActivator.
+            inform(player, Component.literal(
+                    "Still bordering a linked region, so it keeps ticking while that one is awake."));
+        }
+    }
+
+    // All eight neighbours, not the four that linking uses: ticket levels propagate diagonally too,
+    // so a chunk touching a region only at a corner is still inside its ticking border.
+    private static boolean bordersAnyRegion(RegionStore store, ChunkPos pos) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) {
+                    continue;
+                }
+                if (store.regionAt(new ChunkPos(pos.x + dx, pos.z + dz)) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static Component ownerSuffix(ServerLevel level, ChunkRegion region, ServerPlayer viewer) {

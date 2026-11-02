@@ -24,9 +24,15 @@ begins ticking once all of them are present, all on the same tick. On the way ou
 together too. Nothing ever ticks against a frozen neighbour, so the desync has no window to occur
 in.
 
-**This is not a chunkloader.** A region holds chunks only while a player is near enough that they
-were about to load anyway, and releases everything once nobody is around. Away from players it
-costs nothing — which is what makes it defensible on servers where always-on loaders aren't.
+**This is not a chunkloader.** A region holds its chunks only while a player is near *the region*,
+and releases everything once nobody is around. Away from players it costs nothing — which is what
+makes it defensible on servers where always-on loaders aren't. What it does do while a player is
+around is hold the far end of a region up even though nobody is near that end; that is the point.
+
+A live region also keeps a **one-chunk border** ticking around itself, and a second ring loaded but
+inert. That isn't a choice — Minecraft spreads a chunk's ticket level to its neighbours, and
+nothing a mod adds can push it back down. The practical upshot: unlinking a chunk that still
+touches the region won't stop it ticking. The tool says so when it happens.
 
 ## Using it
 

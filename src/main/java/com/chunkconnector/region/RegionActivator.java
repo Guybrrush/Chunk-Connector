@@ -38,6 +38,25 @@ import com.chunkconnector.Config;
 // GETTING distance WRONG IS THE TRAP. A distance-0 ticket alone would load the chunks and leave
 // them inert forever - faithfully reproducing the exact bug this mod exists to prevent, while
 // looking like it was working.
+//
+// TICKET LEVELS PROPAGATE, which shapes the whole edge of a region. ChunkTracker spreads a level
+// to all eight neighbours at level+1 and outward from there; that is how vanilla turns a single
+// PLAYER ticket into a full simulation-distance disc. So a member at level 31 unavoidably leaves:
+//
+//     member           31  entity ticking
+//     one chunk out    32  BLOCK_TICKING - block entities there DO tick
+//     two chunks out   33  loaded, inert
+//     beyond           34+ not loaded
+//
+// There is no opting out. Propagation takes the minimum of what reaches a chunk, so no ticket we
+// add can push a neighbour's level back up. Every region block-ticks a one-chunk border, and the
+// consequence players actually meet is this: UNLINKING A CHUNK THAT STILL BORDERS THE REGION DOES
+// NOT STOP IT TICKING. It reads exactly like the mod ignoring the edit, so RegionEditor says so.
+//
+// Dropping to distance 1 would buy a clean inert border - member 32, border 33 - at the cost of
+// members never entity ticking. Scheduled block ticks would survive that, but every contraption in
+// motion is an entity, so Create's moving machines would freeze: the headline case. A border that
+// ticks is the cheaper compromise.
 public class RegionActivator {
     private static final TicketType<ChunkPos> TICKET =
             TicketType.create("chunkconnector:region", Comparator.comparingLong(ChunkPos::toLong));
