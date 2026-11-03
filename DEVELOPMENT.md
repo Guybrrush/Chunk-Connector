@@ -130,10 +130,16 @@ distance to 32 with no change, so it isn't about what is ticking; they also rule
 backend, shaders, and a long list of performance mods. It is a race in the client render path
 between entity tracking and render section rebuild.
 
-What this mod does do is make the trigger ordinary. Without it, a contraption outside your
-simulation distance isn't moving at all, so there is no moving contraption to enter render distance
-mid-session. With it, that is the normal state of affairs, and every walk back is another roll of
-the dice. The bug was always there; this just stops hiding it.
+The trigger is a contraption that keeps **moving while out of sight** and is then looked at again.
+That needs a chunk to be ticking beyond where it is being rendered, which happens on its own
+wherever simulation distance exceeds render distance — the default server setup, since
+`simulation-distance` is 10 and most clients render at less. It needs no chunk loader at all, and
+observed distances here were small: stepping a few chunks past render distance was enough.
+
+What this mod adds is reach, not a new failure. It extends the same ticking-but-unwatched band out
+to a whole linked region, so a machine can run unseen much further away and every walk back is
+another roll of the same dice. The bug is ordinary Create behaviour on any server whose simulation
+distance is the larger of the two.
 
 ## Where things live
 

@@ -100,9 +100,9 @@ still works and still collides — only the rendering is missing. F3+A doesn't b
 and re-entering render distance does, as does logging in next to it.
 
 This is [an open bug in Create's render path](https://github.com/Creators-of-Create/Create/issues/10660),
-not something this mod does. But this mod makes it far easier to hit, because keeping machines
-running while nobody is watching is the whole point — so there's something out there to come back
-to in the first place.
+not something this mod does. It happens on any server where simulation distance is larger than
+render distance, which is the default — a contraption that keeps moving out of sight and is then
+looked at again is all it takes. This mod reaches further than that, so you'll meet it more often.
 
 ## Implementation
 
