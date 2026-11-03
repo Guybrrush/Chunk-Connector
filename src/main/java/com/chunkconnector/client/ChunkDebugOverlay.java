@@ -23,7 +23,9 @@ import com.chunkconnector.network.ChunkDebugPayload;
 @EventBusSubscriber(modid = ChunkConnector.MODID, value = Dist.CLIENT)
 public final class ChunkDebugOverlay {
 
-    private static final int MAX_CELL = 7;
+    // Nine, not seven: a ringed dot plus a visible margin of region colour around it needs the
+    // room. At the default radius this is a 224px panel, still a corner of the screen.
+    private static final int MAX_CELL = 9;
     // Below four pixels a cell is a fill and a mark sharing three usable pixels, which is the point
     // at which the grid stops saying anything. A grid that would need smaller cells is drawn bigger
     // and allowed to take more of the screen instead - the player asked for that radius.
@@ -40,9 +42,21 @@ public final class ChunkDebugOverlay {
     // which glares at this size and leaves too little contrast for the marks sitting on it.
     private static final int UNLINKED = 0xFFC9C9C9;
 
-    // Four pixels. Big enough to carry a colour, small enough to leave the cell's fill readable
-    // around it.
+    // Four pixels of colour, inside a one pixel dark ring where the cell has room for it.
+    //
+    // The ring is what lets the fill be a full-strength region colour. Without it the mark has to
+    // contrast against whatever hue the region happens to have drawn, and region hues come from a
+    // UUID - so roughly a third of them land near one of the three mark colours. A red region with
+    // a red mark is the case that matters: red means loaded-but-inert, which on a member chunk is
+    // a region stuck warming, exactly the failure this overlay exists to catch.
     private static final int DOT = 2;
+    private static final int RINGED_DOT = 4;
+    private static final int RING = 0xFF101010;
+
+    // Below this there is no room for a ring and a visible margin of fill both, so the dot is
+    // drawn bare. Only reached at large radii, where the map is read as a shape rather than cell
+    // by cell anyway.
+    private static final int RING_MIN_FILL = 6;
     private static final int PLAYER_OUTLINE = 0xFFFFFFFF;
 
     // Mid-tone rather than bright, so they read against the unlinked grey as well as against a
@@ -51,11 +65,6 @@ public final class ChunkDebugOverlay {
     private static final int MARK_LOADED = 0xFFE02B2B;
     private static final int MARK_BLOCK_TICKING = 0xFFE09000;
     private static final int MARK_ENTITY_TICKING = 0xFF18A347;
-
-    // The fill is a background, so it is held well below full brightness. The marks are drawn at
-    // full strength on top, and would be lost against a bright cell otherwise - a yellow mark on a
-    // yellow region especially.
-    private static final float FILL_BRIGHTNESS = 0.45F;
 
     @SubscribeEvent
     public static void onRenderGui(RenderGuiEvent.Post event) {
@@ -110,9 +119,11 @@ public final class ChunkDebugOverlay {
     private static void cell(GuiGraphics graphics, ChunkDebugPayload grid,
                              int x, int y, int size, int chunkX, int chunkZ) {
         ClientRegionCache.Entry region = ClientRegionCache.at(new ChunkPos(chunkX, chunkZ));
-        // Only the region colours are dimmed. Running the unlinked grey through the same pass too
-        // would leave the whole grid at one brightness with nothing standing out of it.
-        int background = region == null ? UNLINKED : dim(region.colour());
+        // Region colours are drawn at full strength. They were dimmed back when the mark was a
+        // bright full-width plus and the fill had to stay out of its way; the ring does that job
+        // now, and dimming only cost hue discrimination - which is the one thing these colours
+        // exist for, since telling two regions apart is how a split becomes visible.
+        int background = region == null ? UNLINKED : 0xFF000000 | region.colour();
         graphics.fill(x, y, x + size, y + size, background);
 
         int mark = switch (grid.at(chunkX, chunkZ)) {
@@ -134,6 +145,12 @@ public final class ChunkDebugOverlay {
         // It also lands on the true centre, which a plus could not: cells are an even number of
         // pixels wide, so a one-pixel arm is always half a pixel off, and the whole grid of marks
         // reads as shifted up and left.
+        if (size >= RING_MIN_FILL) {
+            int inset = (size - RINGED_DOT) / 2;
+            graphics.fill(x + inset, y + inset, x + inset + RINGED_DOT, y + inset + RINGED_DOT, RING);
+            graphics.fill(x + inset + 1, y + inset + 1, x + inset + 1 + DOT, y + inset + 1 + DOT, mark);
+            return;
+        }
         int inset = (size - DOT) / 2;
         graphics.fill(x + inset, y + inset, x + inset + DOT, y + inset + DOT, mark);
     }
@@ -143,13 +160,6 @@ public final class ChunkDebugOverlay {
         graphics.fill(x, y + size - 1, x + size, y + size, PLAYER_OUTLINE);
         graphics.fill(x, y, x + 1, y + size, PLAYER_OUTLINE);
         graphics.fill(x + size - 1, y, x + size, y + size, PLAYER_OUTLINE);
-    }
-
-    private static int dim(int rgb) {
-        int red = (int) (((rgb >> 16) & 0xFF) * FILL_BRIGHTNESS);
-        int green = (int) (((rgb >> 8) & 0xFF) * FILL_BRIGHTNESS);
-        int blue = (int) ((rgb & 0xFF) * FILL_BRIGHTNESS);
-        return 0xFF000000 | (red << 16) | (green << 8) | blue;
     }
 
     private ChunkDebugOverlay() {

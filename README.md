@@ -84,9 +84,9 @@ bigger *view distance* instead: that changes simulation distance with it, which 
 at which regions wake and makes the test prove less.
 
 Each cell says two separate things. The **fill** is what the chunk belongs to: light grey for
-unlinked,
-the region's own colour otherwise — dimmed, so a region reads as a patch of colour against a plain
-field. The **mark** is what the chunk is doing, read off its ticket level on the server:
+unlinked, the region's own colour otherwise, at full strength. The **mark** is what the chunk is
+doing, read off its ticket level on the server — a coloured dot in a dark ring, so it stays
+readable whatever colour the region underneath it happens to be:
 
 | mark | state | meaning |
 | --- | --- | --- |
