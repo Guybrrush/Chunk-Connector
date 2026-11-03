@@ -81,3 +81,12 @@ This branch is a landing page. The mod itself lives on a branch per Minecraft ve
 
 Each version branch carries its own `DEVELOPMENT.md` (how it works inside) and `TESTING.md` (how to
 check it still does).
+
+## Licence
+
+Copyright (C) 2026 Corentin
+
+Chunk Connector is free software: you can redistribute it and/or modify it under the terms of the
+GNU Lesser General Public License as published by the Free Software Foundation, either version 3
+of the Licence, or (at your option) any later version. See [`COPYING.LESSER`](COPYING.LESSER) and
+[`COPYING`](COPYING).
