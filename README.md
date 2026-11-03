@@ -93,6 +93,17 @@ with any machine that spans a chunk border rather than one particular mod's.
 Needs to be on the server. Clients need it too, for the outlines, the chunk map and the admin
 screen.
 
+### Create contraptions can turn invisible
+
+A contraption that kept moving while you were away is sometimes invisible when you come back. It
+still works and still collides — only the rendering is missing. F3+A doesn't bring it back; leaving
+and re-entering render distance does, as does logging in next to it.
+
+This is [an open bug in Create's render path](https://github.com/Creators-of-Create/Create/issues/10660),
+not something this mod does. But this mod makes it far easier to hit, because keeping machines
+running while nobody is watching is the whole point — so there's something out there to come back
+to in the first place.
+
 ## Implementation
 
 [`DEVELOPMENT.md`](DEVELOPMENT.md) covers how it works inside — the chunk ticket levels it's built

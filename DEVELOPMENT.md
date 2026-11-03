@@ -109,6 +109,32 @@ In testing, the login path did not produce a measurable stagger — on login the
 are loading at the same time as the region's, so neither end gets a usable head start. The window
 would widen with a slower disk or a larger region.
 
+## Known interaction: invisible Create contraptions
+
+A contraption that keeps moving out of sight is sometimes invisible on return — fully functional,
+fully colliding, just not drawn. F3+A has no effect; only leaving and re-entering render distance,
+or joining with it already in range, restores it.
+
+This is [Create #10660](https://github.com/Creators-of-Create/Create/issues/10660), open against
+the same stack this was tested on: Create 6.0.10, Flywheel 1.0.6, Minecraft 1.21.1, NeoForge
+21.1.x. The reporter's summary of the rule explains the behaviour exactly:
+
+> The train renders correctly if it is already inside my render distance at the moment I join the
+> server. The problem only occurs when the train enters my render distance while I am already
+> connected and playing.
+
+Which is why relogging *next to* the machine fixes it and relogging away from it does not.
+
+**Nothing here causes it, and nothing here can fix it.** The reporter raised server simulation
+distance to 32 with no change, so it isn't about what is ticking; they also ruled out the Flywheel
+backend, shaders, and a long list of performance mods. It is a race in the client render path
+between entity tracking and render section rebuild.
+
+What this mod does do is make the trigger ordinary. Without it, a contraption outside your
+simulation distance isn't moving at all, so there is no moving contraption to enter render distance
+mid-session. With it, that is the normal state of affairs, and every walk back is another roll of
+the dice. The bug was always there; this just stops hiding it.
+
 ## Where things live
 
 | | |
