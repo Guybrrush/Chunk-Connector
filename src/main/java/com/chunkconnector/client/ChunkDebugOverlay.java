@@ -35,12 +35,17 @@ public final class ChunkDebugOverlay {
     private static final int MARGIN = 4;
 
     private static final int PANEL = 0xC0000000;
-    private static final int UNLINKED = 0xFFFFFF;
+    // Full white, undimmed, unlike the region colours. An unlinked chunk is the background the map
+    // is read against, and leaving it bright is what makes a region's own colour stand out of it.
+    private static final int UNLINKED = 0xFFFFFFFF;
     private static final int PLAYER_OUTLINE = 0xFFFFFFFF;
 
-    private static final int MARK_LOADED = 0xFFFF4040;
-    private static final int MARK_BLOCK_TICKING = 0xFFFFD020;
-    private static final int MARK_ENTITY_TICKING = 0xFF40E060;
+    // Mid-tone rather than bright, so they read against white as well as against a region's fill.
+    // The yellow is the one that forces this: a region's ticking border lands on chunks that are
+    // not members, so a bright yellow mark would be sitting on a white cell more often than not.
+    private static final int MARK_LOADED = 0xFFE02B2B;
+    private static final int MARK_BLOCK_TICKING = 0xFFE09000;
+    private static final int MARK_ENTITY_TICKING = 0xFF18A347;
 
     // The fill is a background, so it is held well below full brightness. The marks are drawn at
     // full strength on top, and would be lost against a bright cell otherwise - a yellow mark on a
@@ -100,8 +105,10 @@ public final class ChunkDebugOverlay {
     private static void cell(GuiGraphics graphics, ChunkDebugPayload grid,
                              int x, int y, int size, int chunkX, int chunkZ) {
         ClientRegionCache.Entry region = ClientRegionCache.at(new ChunkPos(chunkX, chunkZ));
-        int background = region == null ? UNLINKED : region.colour();
-        graphics.fill(x, y, x + size, y + size, dim(background));
+        // Only the region colours are dimmed. Dimming white too would turn every unlinked chunk
+        // grey, and the whole grid would sit at one brightness with nothing standing out of it.
+        int background = region == null ? UNLINKED : dim(region.colour());
+        graphics.fill(x, y, x + size, y + size, background);
 
         int mark = switch (grid.at(chunkX, chunkZ)) {
             case ChunkDebugPayload.LOADED -> MARK_LOADED;

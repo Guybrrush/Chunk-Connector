@@ -1,4 +1,4 @@
-# Chunk Connector
+| *(none)* | not loaded | nothing there |# Chunk Connector
 
 Link adjacent chunks into a region that loads, starts ticking, and stops **as one unit**.
 
@@ -83,9 +83,9 @@ The overlay shrinks its cells to fit the screen rather than spilling off it. Don
 bigger *view distance* instead: that changes simulation distance with it, which widens the margin
 at which regions wake and makes the test prove less.
 
-Each cell says two separate things. The **fill** is what the chunk belongs to: grey for unlinked,
-the region's own colour otherwise. The **mark** is what the chunk is doing, read off its ticket
-level on the server:
+Each cell says two separate things. The **fill** is what the chunk belongs to: white for unlinked,
+the region's own colour otherwise — dimmed, so a region reads as a patch of colour against a white
+field. The **mark** is what the chunk is doing, read off its ticket level on the server:
 
 | mark | state | meaning |
 | --- | --- | --- |
