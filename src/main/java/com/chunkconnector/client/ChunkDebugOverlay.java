@@ -23,13 +23,16 @@ import com.chunkconnector.network.ChunkDebugPayload;
 @EventBusSubscriber(modid = ChunkConnector.MODID, value = Dist.CLIENT)
 public final class ChunkDebugOverlay {
 
-    // Nine, not seven: a ringed dot plus a visible margin of region colour around it needs the
-    // room. At the default radius this is a 224px panel, still a corner of the screen.
-    private static final int MAX_CELL = 9;
-    // Below four pixels a cell is a fill and a mark sharing three usable pixels, which is the point
-    // at which the grid stops saying anything. A grid that would need smaller cells is drawn bigger
-    // and allowed to take more of the screen instead - the player asked for that radius.
-    private static final int MIN_CELL = 4;
+    // CELL SIZES ARE ALWAYS ODD. One pixel of each cell is the grid line, so the drawable fill is
+    // cell - 1, and only an odd cell leaves an even fill. A dot is an even number of pixels wide,
+    // so on an odd fill it cannot sit in the middle - it lands a pixel up and left, and the whole
+    // grid of marks reads as skewed. Even cell sizes are rounded down rather than allowed.
+    private static final int MAX_CELL = 11;
+    // Five, not four, for the same reason. Below this a cell is a fill and a mark sharing three
+    // usable pixels, which is the point at which the grid stops saying anything. A grid that would
+    // need smaller cells is drawn bigger and allowed to take more of the screen instead - the
+    // player asked for that radius.
+    private static final int MIN_CELL = 5;
     // How much of the screen's shorter side the panel may take before cells start shrinking.
     private static final float MAX_SCREEN_FRACTION = 0.42F;
 
@@ -80,7 +83,10 @@ public final class ChunkDebugOverlay {
         GuiGraphics graphics = event.getGuiGraphics();
         int span = grid.span();
         int available = (int) (Math.min(graphics.guiWidth(), graphics.guiHeight()) * MAX_SCREEN_FRACTION);
-        int cell = Mth.clamp(available / span, MIN_CELL, MAX_CELL);
+        // Rounded DOWN to odd, which is what keeps the dot centred - see MAX_CELL. Down rather than
+        // up because the fraction above is a size budget, and rounding up would spend a pixel per
+        // cell more than it allows. Clamped afterwards so the floor is never rounded below itself.
+        int cell = Mth.clamp(((available / span) - 1) | 1, MIN_CELL, MAX_CELL);
         // One pixel of the panel's background shows between cells, which is where the grid lines
         // come from - cheaper and crisper than drawing them.
         int fill = cell - 1;
