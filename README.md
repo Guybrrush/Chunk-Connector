@@ -1,8 +1,12 @@
 # Chunk Connector
 
-Link adjacent chunks together so they load, start running, and stop **as one**.
+For Minecraft 1.21.1 / NeoForge.
 
-## Why
+> **This is the 1.21.1 branch.** [`main`](../../tree/main) indexes every supported version.
+
+Link adjacent chunks together so they load, start running, and stop as one.
+
+## What it does
 
 Build a machine across a chunk border and it will eventually come back broken — a crane parked
 somewhere it should never have stopped, an assembly that kept turning long past its target.
@@ -50,8 +54,20 @@ build, one person links the whole thing and everyone else just builds.
 | `/ckc admin_panel` | operators | every region on the server, grouped by who linked it |
 | `/ckc access <mode>` | operators | who may link and unlink |
 
-The chunk map is the quickest way to see whether a region is doing what you expect: a healthy one
-is a patch of its own colour with a green dot in every chunk.
+The chunk map is the quickest way to see whether a region is doing what you expect. Each cell is a
+chunk: the fill says what it belongs to — grey for unlinked, otherwise the region's own colour —
+and the dot says what it's doing.
+
+| Dot | Meaning |
+| --- | --- |
+| *(none)* | not loaded |
+| red | loaded, but nothing in it is running |
+| yellow | partly running — this is the border around a live region |
+| green | fully running |
+
+A healthy region is a patch of its own colour with a green dot in every chunk, ringed in yellow.
+
+`radius` goes up to 32, for a 65×65 grid, since a region is easily longer than the default map.
 
 ## Settings
 
@@ -64,29 +80,32 @@ Server-side, in `serverconfig/chunkconnector-server.toml`:
 | `preloadMarginChunks` | 4 | How far out a region starts waking up |
 
 `accessMode` can also be changed in game with `/ckc access`, without a restart.
+`preloadMarginChunks` isn't a performance setting — regions start waking *before* you're close
+enough to load them yourself, which is what lets the whole thing start on one tick. Inert chunks
+cost almost nothing, so err generous.
 
 ## Compatibility
 
 No dependencies, and no mixins — it works through Minecraft's own chunk loading rather than by
-intercepting anything. It should sit alongside other mods, performance mods included, and it works
+intercepting anything, so it should sit alongside other mods, performance mods included. It works
 with any machine that spans a chunk border rather than one particular mod's.
 
-## Versions
+Needs to be on the server. Clients need it too, for the outlines, the chunk map and the admin
+screen.
 
-This branch is a landing page. The mod itself lives on a branch per Minecraft version:
+## Implementation
 
-| Branch | Minecraft | Loader |
-| --- | --- | --- |
-| [`1.21.1-neoforge`](../../tree/1.21.1-neoforge) | 1.21.1 | NeoForge |
+[`DEVELOPMENT.md`](DEVELOPMENT.md) covers how it works inside — the chunk ticket levels it's built
+on, why the handover is atomic, and the border a live region can't avoid leaving around itself.
+[`TESTING.md`](TESTING.md) is the procedure for checking it still does what it claims, since a mod
+whose whole job is that nothing breaks is otherwise invisible when it works.
 
-Each version branch carries its own `DEVELOPMENT.md` (how it works inside) and `TESTING.md` (how to
-check it still does).
+Builds with `./gradlew build`. JDK 21.
 
-## Licence
+## License
 
-Copyright (C) 2026 Corentin
+[LGPL-3.0-or-later](COPYING.LESSER), with the GPL text it builds on in [`COPYING`](COPYING).
 
-Chunk Connector is free software: you can redistribute it and/or modify it under the terms of the
-GNU Lesser General Public License as published by the Free Software Foundation, either version 3
-of the Licence, or (at your option) any later version. See [`COPYING.LESSER`](COPYING.LESSER) and
-[`COPYING`](COPYING).
+Use it, ship it in a modpack, fork it. If you distribute a modified version, that version stays
+open under the same licence. Mods that just depend on this one are unaffected. If you want to do
+something the licence doesn't allow, ask.
