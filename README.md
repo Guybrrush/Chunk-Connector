@@ -95,15 +95,13 @@ screen.
 
 ### Create contraptions can turn invisible
 
-A contraption that kept moving while you were away is sometimes invisible when you come back. It
-still works and still collides — only the rendering is missing. F3+A doesn't bring it back; leaving
-and re-entering render distance does, as does logging in next to it.
+A moving Mechanical Piston contraption is sometimes invisible. It still works and still collides —
+only the rendering is missing. F3+A doesn't bring it back; relogging next to it does, as does
+leaving and re-entering render distance.
 
-This is [an open bug in Create's render path](https://github.com/Creators-of-Create/Create/issues/10660),
-not something this mod does — it reproduces with Create on its own, with this mod uninstalled, at
-ordinary render and simulation distances. A contraption that keeps moving out of sight and is then
-looked at again is all it takes. Keeping machines running is the point of this mod, so there's more
-often something out there still moving when you come back.
+This reproduces with Create on its own, with this mod uninstalled, so it isn't something this mod
+does. The exact cause is still being narrowed down, and it may or may not be
+[an open Create bug](https://github.com/Creators-of-Create/Create/issues/10660) already on file.
 
 ## Implementation
 

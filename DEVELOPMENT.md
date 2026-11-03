@@ -111,38 +111,28 @@ would widen with a slower disk or a larger region.
 
 ## Known interaction: invisible Create contraptions
 
-A contraption that keeps moving out of sight is sometimes invisible on return — fully functional,
-fully colliding, just not drawn. F3+A has no effect; only leaving and re-entering render distance,
-or joining with it already in range, restores it.
+A Mechanical Piston contraption is sometimes invisible — fully functional, fully colliding, just
+not drawn. F3+A has no effect. Relogging beside it restores it, as does leaving and re-entering
+render distance.
 
-This is [Create #10660](https://github.com/Creators-of-Create/Create/issues/10660), open against
-the same stack this was tested on: Create 6.0.10, Flywheel 1.0.6, Minecraft 1.21.1, NeoForge
-21.1.x. The reporter's summary of the rule explains the behaviour exactly:
+**It reproduces with Create alone**, with this mod uninstalled and no chunk loader of any kind, at
+render distance 5 and simulation distance 5. So nothing here causes it and nothing here can fix it.
 
-> The train renders correctly if it is already inside my render distance at the moment I join the
-> server. The problem only occurs when the train enters my render distance while I am already
-> connected and playing.
+**The trigger is not pinned down**, and the obvious reading of it is wrong. It looked at first like
+the contraption leaving render distance and coming back, matching
+[Create #10660](https://github.com/Creators-of-Create/Create/issues/10660). But the distance needed
+turned out to be a few blocks of flight — nowhere near the ~80 blocks that render distance 5 would
+require — so whatever this is, leaving view is not it, and whether it is even the same fault as
+that report is an open question.
 
-Which is why relogging *next to* the machine fixes it and relogging away from it does not.
+What has held so far: the piston was *in motion* each time, vertically, and configured to place
+only when its anchor is destroyed, so it is permanently a contraption entity and never becomes
+world blocks. Raising simulation distance from 5 to 12, which widens the band of chunks that tick
+without being rendered, did not visibly change how often it happened — though that was a handful of
+attempts rather than a measured rate, so it argues the band is not *necessary* rather than that it
+has no effect.
 
-**Nothing here causes it, and nothing here can fix it.** The reporter raised server simulation
-distance to 32 with no change, so it isn't about what is ticking; they also ruled out the Flywheel
-backend, shaders, and a long list of performance mods. It is a race in the client render path
-between entity tracking and render section rebuild.
-
-The trigger is a contraption that keeps **moving while out of sight** and is then looked at again.
-It reproduces with Create alone — no chunk loader, this mod uninstalled — at render distance 5 and
-simulation distance 5, stepping only a few chunks out and back.
-
-Raising simulation distance to 12, which widens the band of chunks that tick without being
-rendered, did not visibly change how often it happened. That is a handful of attempts rather than a
-measured rate, so read it as "the band size is not obviously the variable" and not as evidence that
-it has no effect. What it does rule out is the band being *necessary*: at 5 and 5 there is barely
-one, and it still happens.
-
-So this mod does not cause the bug, does not appear to change the odds on any given return, and
-cannot fix it. Its only bearing is that keeping machines running is the point of it, so there is
-more often something still moving out there to come back to.
+Testing stack: Create 6.0.10, Flywheel 1.0.6, Minecraft 1.21.1, NeoForge 21.1.248.
 
 ## Where things live
 
