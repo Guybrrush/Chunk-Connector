@@ -1,0 +1,5 @@
+# The working tree is shared with the version branches, which build here.
+# Without this, a plain "git add -A" on this branch sweeps their output in.
+build/
+.gradle/
+run/
