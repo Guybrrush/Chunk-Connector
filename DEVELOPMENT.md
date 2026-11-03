@@ -131,15 +131,18 @@ backend, shaders, and a long list of performance mods. It is a race in the clien
 between entity tracking and render section rebuild.
 
 The trigger is a contraption that keeps **moving while out of sight** and is then looked at again.
-That needs a chunk to be ticking beyond where it is being rendered, which happens on its own
-wherever simulation distance exceeds render distance — the default server setup, since
-`simulation-distance` is 10 and most clients render at less. It needs no chunk loader at all, and
-observed distances here were small: stepping a few chunks past render distance was enough.
+It reproduces with Create alone — no chunk loader, this mod uninstalled — at render distance 5 and
+simulation distance 5, stepping only a few chunks out and back.
 
-What this mod adds is reach, not a new failure. It extends the same ticking-but-unwatched band out
-to a whole linked region, so a machine can run unseen much further away and every walk back is
-another roll of the same dice. The bug is ordinary Create behaviour on any server whose simulation
-distance is the larger of the two.
+Raising simulation distance to 12, which widens the band of chunks that tick without being
+rendered, did not visibly change how often it happened. That is a handful of attempts rather than a
+measured rate, so read it as "the band size is not obviously the variable" and not as evidence that
+it has no effect. What it does rule out is the band being *necessary*: at 5 and 5 there is barely
+one, and it still happens.
+
+So this mod does not cause the bug, does not appear to change the odds on any given return, and
+cannot fix it. Its only bearing is that keeping machines running is the point of it, so there is
+more often something still moving out there to come back to.
 
 ## Where things live
 
