@@ -49,10 +49,12 @@ public final class RegionReadout {
             return;
         }
 
-        String text = region.chunks().size() + "/" + ClientRegionCache.maxRegionSize();
-        if (!region.mine()) {
-            text += " — " + region.ownerName();
-        }
+        // The owner is always named, including your own regions. Leaving it off yours would make
+        // the line mean two different things depending on who linked the chunk, and on a
+        // single-player world it would never appear at all. Whether it is yours is already said by
+        // the colour, which is saturated for your own and muted for everyone else's.
+        String text = region.chunks().size() + "/" + ClientRegionCache.maxRegionSize()
+                + " — " + region.ownerName();
 
         GuiGraphics graphics = event.getGuiGraphics();
         // Tinted to match the outline drawn around the same region, so the number and the fence it
