@@ -71,9 +71,11 @@ public final class ChunkDebugOverlay {
     // shape is stable while you turn.
     private static final int MARKER_STEPS = 16;
     private static final float MARKER_SWEEP = 90.0F;
-    // Radii at the authored fill, scaled with the cell. Clear of this cell's edge at 4, short of
-    // the neighbouring cells' dots at 7.
-    private static final float MARKER_INNER = 4.2F;
+    // Radii at the authored fill, scaled with the cell. The outer edge stops short of the
+    // neighbouring cells' dots, which begin at 7. The inner edge reaches back over this cell's own
+    // fill but stops short of its dot, whose corners reach 2.83 - so the marker still hides no
+    // state anywhere, its own chunk's included.
+    private static final float MARKER_INNER = 3.4F;
     private static final float MARKER_OUTER = 6.6F;
     private static final int MARKER_AUTHORED_FILL = 8;
 
