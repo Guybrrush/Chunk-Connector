@@ -141,6 +141,11 @@ only when its anchor is destroyed, so it is permanently a contraption entity and
 world blocks. Raising simulation distance from 5 to 12 did not visibly change how often it
 happened, though that was a handful of attempts rather than a measured rate.
 
+**It still happens with `/flywheel backend off`**, so this is not Flywheel instancing or its
+culling — it reproduces on the vanilla entity render path too. That is the same result the upstream
+reporter got from the same test, which is the best evidence so far that these are one fault rather
+than two with matching symptoms.
+
 Testing stack: Create 6.0.10, Flywheel 1.0.6, Minecraft 1.21.1, NeoForge 21.1.248.
 
 ## Where things live
