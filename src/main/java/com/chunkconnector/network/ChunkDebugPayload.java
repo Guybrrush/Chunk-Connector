@@ -17,8 +17,17 @@ import com.chunkconnector.ChunkConnector;
 // States are raw enough to be trusted: each one is read off the chunk's own ticket level rather
 // than inferred from anything this mod believes. If the overlay and the mod disagree, the overlay
 // is right.
-public record ChunkDebugPayload(int centreX, int centreZ, int radius, byte[] states)
+// shown is how the overlay is turned off. Simply ceasing to send leaves the client drawing the
+// last grid it received, forever - a frozen map that still looks live, which on a tool for reading
+// live chunk state is worse than no map at all.
+public record ChunkDebugPayload(boolean shown, int centreX, int centreZ, int radius, byte[] states)
         implements CustomPacketPayload {
+
+    private static final byte[] NO_STATES = new byte[0];
+
+    public static ChunkDebugPayload off() {
+        return new ChunkDebugPayload(false, 0, 0, 0, NO_STATES);
+    }
 
     public static final byte UNLOADED = 0;
     // Level 33. Blocks and block entities are present and none of them tick.
@@ -34,16 +43,23 @@ public record ChunkDebugPayload(int centreX, int centreZ, int radius, byte[] sta
 
     public static final StreamCodec<FriendlyByteBuf, ChunkDebugPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {
+                buf.writeBoolean(payload.shown());
+                if (!payload.shown()) {
+                    return;
+                }
                 buf.writeVarInt(payload.centreX());
                 buf.writeVarInt(payload.centreZ());
                 buf.writeVarInt(payload.radius());
                 buf.writeByteArray(payload.states());
             },
             buf -> {
+                if (!buf.readBoolean()) {
+                    return off();
+                }
                 int centreX = buf.readVarInt();
                 int centreZ = buf.readVarInt();
                 int radius = buf.readVarInt();
-                return new ChunkDebugPayload(centreX, centreZ, radius, buf.readByteArray());
+                return new ChunkDebugPayload(true, centreX, centreZ, radius, buf.readByteArray());
             });
 
     public int span() {

@@ -41,7 +41,13 @@ public class ChunkDebugTracker {
     // Returns false when nothing changed, so the command can say so instead of pretending.
     public boolean setWatching(ServerPlayer player, boolean enabled, int radius) {
         if (!enabled) {
-            return watching.remove(player.getUUID()) != null;
+            if (watching.remove(player.getUUID()) == null) {
+                return false;
+            }
+            // Told to stop, not just left unfed. Without this the client keeps drawing the last
+            // grid it was sent and the overlay never goes away.
+            PacketDistributor.sendToPlayer(player, ChunkDebugPayload.off());
+            return true;
         }
         Integer previous = watching.put(player.getUUID(), radius);
         // Always sent, even when the setting is unchanged: it means turning the overlay on shows
@@ -81,7 +87,7 @@ public class ChunkDebugTracker {
             }
         }
 
-        PacketDistributor.sendToPlayer(player, new ChunkDebugPayload(centre.x, centre.z, radius, states));
+        PacketDistributor.sendToPlayer(player, new ChunkDebugPayload(true, centre.x, centre.z, radius, states));
     }
 
     private byte stateOf(ServerLevel level, int chunkX, int chunkZ) {
