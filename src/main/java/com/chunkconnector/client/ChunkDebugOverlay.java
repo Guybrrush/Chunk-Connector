@@ -1,12 +1,8 @@
 package com.chunkconnector.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.api.distmarker.Dist;
@@ -65,13 +61,20 @@ public final class ChunkDebugOverlay {
     // drawn bare. Only reached at large radii, where the map is read as a shape rather than cell
     // by cell anyway.
     private static final int RING_MIN_FILL = 6;
-    private static final ResourceLocation MARKER =
-            ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "textures/gui/player_marker.png");
-    private static final int MARKER_W = 16;
-    private static final int MARKER_H = 16;
-    // The arc's centre within the texture - the point that sits on the player's chunk.
-    private static final float MARKER_PIVOT_X = 8.0F;
-    private static final float MARKER_PIVOT_Y = 8.0F;
+    // The player marker: an arc centred on their chunk, pointing where they face.
+    //
+    // Red, and the only red that is not a dot. Black put it in with the grid lines it is supposed
+    // to be read against, which is the one colour on this map that carries no meaning and so has
+    // nothing to lose by being joined.
+    private static final int MARKER_COLOUR = 0xFFFF2020;
+    // Headings it snaps to. Sixteen is fine enough to point at a chunk and coarse enough that the
+    // shape is stable while you turn.
+    private static final int MARKER_STEPS = 16;
+    private static final float MARKER_SWEEP = 90.0F;
+    // Radii at the authored fill, scaled with the cell. Clear of this cell's edge at 4, short of
+    // the neighbouring cells' dots at 7.
+    private static final float MARKER_INNER = 4.2F;
+    private static final float MARKER_OUTER = 6.6F;
     private static final int MARKER_AUTHORED_FILL = 8;
 
     // Mid-tone rather than bright, so they read against the unlinked grey as well as against a
@@ -125,9 +128,11 @@ public final class ChunkDebugOverlay {
         }
 
         // The player, drawn last so it sits over the cells around it.
+        // fill is even by construction, so halving it lands exactly on the cell's centre and the
+        // arc stays symmetric about it.
         playerMarker(graphics, minecraft.player.getYRot(),
-                gridX + grid.radius() * cell + fill / 2.0F,
-                gridY + grid.radius() * cell + fill / 2.0F,
+                gridX + grid.radius() * cell + fill / 2,
+                gridY + grid.radius() * cell + fill / 2,
                 fill);
     }
 
@@ -184,29 +189,52 @@ public final class ChunkDebugOverlay {
     // An arc rather than anything filled, because every pixel this draws is a pixel of the map it
     // hides. It rides in the gap between the origin cell's edge and the ring of dots around it, so
     // it covers no state at all - not its own chunk's, and not its neighbours'.
-    private static void playerMarker(GuiGraphics graphics, float yaw, float centreX, float centreY, int fill) {
-        PoseStack pose = graphics.pose();
-        pose.pushPose();
-        pose.translate(centreX, centreY, 0.0F);
-
-        // Minecraft yaw is zero facing south, and this map draws south downward, so the texture's
-        // upward arrow and the player's heading are half a turn apart before anything else.
-        pose.mulPose(Axis.ZP.rotationDegrees(yaw + 180.0F));
-
-        // Authored for an eight pixel fill, which is what a nine pixel cell gives - the common
-        // case, drawn 1:1. Other cell sizes scale from it.
+    // Rasterised here rather than blitted from a rotated texture.
+    //
+    // A rotated blit is resampled at whatever angle the player happens to be standing at, so the
+    // shape changed shade and stair-stepping continuously as they turned - every frame a slightly
+    // different smear. Working it out in whole pixels means each pixel is the marker colour or
+    // nothing, and snapping the heading means there are only MARKER_STEPS shapes it can ever be.
+    // Turn slowly and it holds still, then clicks to the next one.
+    private static void playerMarker(GuiGraphics graphics, float yaw, int centreX, int centreY, int fill) {
         float scale = fill / (float) MARKER_AUTHORED_FILL;
-        pose.scale(scale, scale, 1.0F);
+        float inner = MARKER_INNER * scale;
+        float outer = MARKER_OUTER * scale;
 
-        // Puts the ring's centre, not the image's, on the player's chunk. The arrow hangs off it.
-        pose.translate(-MARKER_PIVOT_X, -MARKER_PIVOT_Y, 0.0F);
+        // Minecraft yaw is zero facing south and this map draws south downward, so a heading and
+        // its direction on screen are half a turn apart before anything else.
+        float step = 360.0F / MARKER_STEPS;
+        float snapped = Math.round((yaw + 180.0F) / step) * step;
+        // Screen y runs downward, so the arc's centre is measured the other way round from it.
+        float facing = 90.0F - snapped;
 
-        // blit does not blend on its own, and most of this texture is transparent.
-        RenderSystem.enableBlend();
-        graphics.blit(MARKER, 0, 0, 0.0F, 0.0F, MARKER_W, MARKER_H, MARKER_W, MARKER_H);
-        RenderSystem.disableBlend();
+        int span = Mth.ceil(outer);
+        for (int oy = -span; oy <= span; oy++) {
+            // Emitted as horizontal runs rather than a quad per pixel. Same picture, a tenth of
+            // the geometry.
+            int runStart = Integer.MIN_VALUE;
+            for (int ox = -span; ox <= span + 1; ox++) {
+                boolean on = ox <= span && inArc(ox, oy, inner, outer, facing);
+                if (on && runStart == Integer.MIN_VALUE) {
+                    runStart = ox;
+                } else if (!on && runStart != Integer.MIN_VALUE) {
+                    graphics.fill(centreX + runStart, centreY + oy, centreX + ox, centreY + oy + 1,
+                            MARKER_COLOUR);
+                    runStart = Integer.MIN_VALUE;
+                }
+            }
+        }
+    }
 
-        pose.popPose();
+    private static boolean inArc(int offsetX, int offsetY, float inner, float outer, float facing) {
+        float dx = offsetX + 0.5F;
+        float dy = offsetY + 0.5F;
+        float distance = Mth.sqrt(dx * dx + dy * dy);
+        if (distance < inner || distance > outer) {
+            return false;
+        }
+        float degrees = (float) Math.toDegrees(Math.atan2(-dy, dx));
+        return Math.abs(Mth.wrapDegrees(degrees - facing)) <= MARKER_SWEEP / 2.0F;
     }
 
     private ChunkDebugOverlay() {
