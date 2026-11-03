@@ -35,14 +35,19 @@ public final class ChunkDebugOverlay {
     private static final int MARGIN = 4;
 
     private static final int PANEL = 0xC0000000;
-    // Full white, undimmed, unlike the region colours. An unlinked chunk is the background the map
-    // is read against, and leaving it bright is what makes a region's own colour stand out of it.
-    private static final int UNLINKED = 0xFFFFFFFF;
+    // Light grey, undimmed, unlike the region colours. An unlinked chunk is the background the map
+    // is read against: bright enough that a region's own colour stands out of it, short of white,
+    // which glares at this size and leaves too little contrast for the marks sitting on it.
+    private static final int UNLINKED = 0xFFC9C9C9;
+
+    // Four pixels. Big enough to carry a colour, small enough to leave the cell's fill readable
+    // around it.
+    private static final int DOT = 2;
     private static final int PLAYER_OUTLINE = 0xFFFFFFFF;
 
-    // Mid-tone rather than bright, so they read against white as well as against a region's fill.
-    // The yellow is the one that forces this: a region's ticking border lands on chunks that are
-    // not members, so a bright yellow mark would be sitting on a white cell more often than not.
+    // Mid-tone rather than bright, so they read against the unlinked grey as well as against a
+    // region's fill. The yellow is the one that forces this: a region's ticking border lands on
+    // chunks that are not members, so that mark sits on an unlinked cell more often than not.
     private static final int MARK_LOADED = 0xFFE02B2B;
     private static final int MARK_BLOCK_TICKING = 0xFFE09000;
     private static final int MARK_ENTITY_TICKING = 0xFF18A347;
@@ -105,8 +110,8 @@ public final class ChunkDebugOverlay {
     private static void cell(GuiGraphics graphics, ChunkDebugPayload grid,
                              int x, int y, int size, int chunkX, int chunkZ) {
         ClientRegionCache.Entry region = ClientRegionCache.at(new ChunkPos(chunkX, chunkZ));
-        // Only the region colours are dimmed. Dimming white too would turn every unlinked chunk
-        // grey, and the whole grid would sit at one brightness with nothing standing out of it.
+        // Only the region colours are dimmed. Running the unlinked grey through the same pass too
+        // would leave the whole grid at one brightness with nothing standing out of it.
         int background = region == null ? UNLINKED : dim(region.colour());
         graphics.fill(x, y, x + size, y + size, background);
 
@@ -122,13 +127,15 @@ public final class ChunkDebugOverlay {
             return;
         }
 
-        // A plus rather than a cross: at these sizes a diagonal is a few stair steps and reads as
-        // mud, while a plus stays square to the pixel grid at any GUI scale. Arms run the full
-        // width of the cell and are always one pixel thick, so the same shape survives down to a
-        // three-pixel cell with the corners still showing which region it belongs to.
-        int middle = size / 2;
-        graphics.fill(x, y + middle, x + size, y + middle + 1, mark);
-        graphics.fill(x + middle, y, x + middle + 1, y + size, mark);
+        // A dot, not a plus. A plus ran a line across the cell in both axes, and those lines joined
+        // up with the gaps between cells into long runs that the eye follows straight past the
+        // marks it is meant to be reading. A block sits clear of the grid entirely.
+        //
+        // It also lands on the true centre, which a plus could not: cells are an even number of
+        // pixels wide, so a one-pixel arm is always half a pixel off, and the whole grid of marks
+        // reads as shifted up and left.
+        int inset = (size - DOT) / 2;
+        graphics.fill(x + inset, y + inset, x + inset + DOT, y + inset + DOT, mark);
     }
 
     private static void outline(GuiGraphics graphics, int x, int y, int size) {

@@ -83,20 +83,21 @@ The overlay shrinks its cells to fit the screen rather than spilling off it. Don
 bigger *view distance* instead: that changes simulation distance with it, which widens the margin
 at which regions wake and makes the test prove less.
 
-Each cell says two separate things. The **fill** is what the chunk belongs to: white for unlinked,
-the region's own colour otherwise — dimmed, so a region reads as a patch of colour against a white
+Each cell says two separate things. The **fill** is what the chunk belongs to: light grey for
+unlinked,
+the region's own colour otherwise — dimmed, so a region reads as a patch of colour against a plain
 field. The **mark** is what the chunk is doing, read off its ticket level on the server:
 
 | mark | state | meaning |
 | --- | --- | --- |
 | *(none)* | not loaded | nothing there |
-| red `+` | `FULL` | loaded, ticking nothing |
-| yellow `+` | `BLOCK_TICKING` | block entities tick, entities don't — this is a region's border |
-| green `+` | `ENTITY_TICKING` | fully running |
+| red dot | `FULL` | loaded, ticking nothing |
+| yellow dot | `BLOCK_TICKING` | block entities tick, entities don't — this is a region's border |
+| green dot | `ENTITY_TICKING` | fully running |
 
 Keeping the two apart is the point: "linked" and "ticking" coming apart is the whole class of
 problem here, and one colour per cell would hide the disagreement worth seeing. A healthy region is
-its own colour with green marks throughout, ringed by yellow.
+its own colour with green dots throughout, ringed by yellow.
 
 ## Administering it
 
