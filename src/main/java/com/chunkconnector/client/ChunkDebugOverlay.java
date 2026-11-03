@@ -68,10 +68,10 @@ public final class ChunkDebugOverlay {
     private static final ResourceLocation MARKER =
             ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "textures/gui/player_marker.png");
     private static final int MARKER_W = 16;
-    private static final int MARKER_H = 24;
-    // The ring's centre within the texture - the point that sits on the player's chunk.
+    private static final int MARKER_H = 16;
+    // The arc's centre within the texture - the point that sits on the player's chunk.
     private static final float MARKER_PIVOT_X = 8.0F;
-    private static final float MARKER_PIVOT_Y = 16.0F;
+    private static final float MARKER_PIVOT_Y = 8.0F;
     private static final int MARKER_AUTHORED_FILL = 8;
 
     // Mid-tone rather than bright, so they read against the unlinked grey as well as against a
@@ -175,14 +175,15 @@ public final class ChunkDebugOverlay {
         graphics.fill(x + inset, y + inset, x + inset + DOT, y + inset + DOT, mark);
     }
 
-    // A ring on the player's chunk with an arrow out of it showing which way they face.
+    // An arc of a circle centred on the player's chunk, pointing the way they face.
     //
-    // Replaces a plain outline because the map has no fixed landmarks: chunks load and unload as
-    // you move, so the marks shift under you and there is nothing to read your own motion against.
-    // An arrow that holds still while the world turns around it gives the eye that reference.
+    // There because the map has no fixed landmarks: chunks load and unload as you move, so the
+    // marks shift under you and there is nothing to read your own motion against. Something that
+    // holds still while the world turns around it gives the eye that reference.
     //
-    // The ring's middle is transparent on purpose - it marks the chunk without hiding what state
-    // that chunk is in, which is the one cell you are most likely to be watching.
+    // An arc rather than anything filled, because every pixel this draws is a pixel of the map it
+    // hides. It rides in the gap between the origin cell's edge and the ring of dots around it, so
+    // it covers no state at all - not its own chunk's, and not its neighbours'.
     private static void playerMarker(GuiGraphics graphics, float yaw, float centreX, float centreY, int fill) {
         PoseStack pose = graphics.pose();
         pose.pushPose();

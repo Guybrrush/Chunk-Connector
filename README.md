@@ -69,7 +69,7 @@ shared build, one person links the whole thing and everyone else just builds.
 ```
 
 Puts a chunk map in the bottom-right corner, 25×25 chunks centred on you, updating four times a
-second, with a ring-and-arrow marker on your own chunk showing which way you are facing. Available
+second, with an arc on your own chunk showing which way you are facing. Available
 to anyone — it only reveals the state of the chunks around yourself.
 
 A region is easily longer than that, and a map that stops short of the far end is no use for the
