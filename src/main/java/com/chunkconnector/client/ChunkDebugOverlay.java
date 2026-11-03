@@ -1,7 +1,12 @@
 package com.chunkconnector.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.api.distmarker.Dist;
@@ -60,7 +65,14 @@ public final class ChunkDebugOverlay {
     // drawn bare. Only reached at large radii, where the map is read as a shape rather than cell
     // by cell anyway.
     private static final int RING_MIN_FILL = 6;
-    private static final int PLAYER_OUTLINE = 0xFFFFFFFF;
+    private static final ResourceLocation MARKER =
+            ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "textures/gui/player_marker.png");
+    private static final int MARKER_W = 16;
+    private static final int MARKER_H = 24;
+    // The ring's centre within the texture - the point that sits on the player's chunk.
+    private static final float MARKER_PIVOT_X = 8.0F;
+    private static final float MARKER_PIVOT_Y = 16.0F;
+    private static final int MARKER_AUTHORED_FILL = 8;
 
     // Mid-tone rather than bright, so they read against the unlinked grey as well as against a
     // region's fill. The yellow is the one that forces this: a region's ticking border lands on
@@ -112,9 +124,11 @@ public final class ChunkDebugOverlay {
             }
         }
 
-        // The player's own chunk, so the grid can be read against where you are standing. Drawn
-        // last to sit over the cell fills around it.
-        outline(graphics, gridX + grid.radius() * cell - 1, gridY + grid.radius() * cell - 1, fill + 2);
+        // The player, drawn last so it sits over the cells around it.
+        playerMarker(graphics, minecraft.player.getYRot(),
+                gridX + grid.radius() * cell + fill / 2.0F,
+                gridY + grid.radius() * cell + fill / 2.0F,
+                fill);
     }
 
     @SubscribeEvent
@@ -161,11 +175,37 @@ public final class ChunkDebugOverlay {
         graphics.fill(x + inset, y + inset, x + inset + DOT, y + inset + DOT, mark);
     }
 
-    private static void outline(GuiGraphics graphics, int x, int y, int size) {
-        graphics.fill(x, y, x + size, y + 1, PLAYER_OUTLINE);
-        graphics.fill(x, y + size - 1, x + size, y + size, PLAYER_OUTLINE);
-        graphics.fill(x, y, x + 1, y + size, PLAYER_OUTLINE);
-        graphics.fill(x + size - 1, y, x + size, y + size, PLAYER_OUTLINE);
+    // A ring on the player's chunk with an arrow out of it showing which way they face.
+    //
+    // Replaces a plain outline because the map has no fixed landmarks: chunks load and unload as
+    // you move, so the marks shift under you and there is nothing to read your own motion against.
+    // An arrow that holds still while the world turns around it gives the eye that reference.
+    //
+    // The ring's middle is transparent on purpose - it marks the chunk without hiding what state
+    // that chunk is in, which is the one cell you are most likely to be watching.
+    private static void playerMarker(GuiGraphics graphics, float yaw, float centreX, float centreY, int fill) {
+        PoseStack pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(centreX, centreY, 0.0F);
+
+        // Minecraft yaw is zero facing south, and this map draws south downward, so the texture's
+        // upward arrow and the player's heading are half a turn apart before anything else.
+        pose.mulPose(Axis.ZP.rotationDegrees(yaw + 180.0F));
+
+        // Authored for an eight pixel fill, which is what a nine pixel cell gives - the common
+        // case, drawn 1:1. Other cell sizes scale from it.
+        float scale = fill / (float) MARKER_AUTHORED_FILL;
+        pose.scale(scale, scale, 1.0F);
+
+        // Puts the ring's centre, not the image's, on the player's chunk. The arrow hangs off it.
+        pose.translate(-MARKER_PIVOT_X, -MARKER_PIVOT_Y, 0.0F);
+
+        // blit does not blend on its own, and most of this texture is transparent.
+        RenderSystem.enableBlend();
+        graphics.blit(MARKER, 0, 0, 0.0F, 0.0F, MARKER_W, MARKER_H, MARKER_W, MARKER_H);
+        RenderSystem.disableBlend();
+
+        pose.popPose();
     }
 
     private ChunkDebugOverlay() {
