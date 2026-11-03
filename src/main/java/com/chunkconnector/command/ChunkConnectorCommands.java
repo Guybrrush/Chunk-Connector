@@ -17,7 +17,7 @@ import com.chunkconnector.admin.AdminService;
 import com.chunkconnector.debug.ChunkDebugTracker;
 
 // /ckc map on [radius] | off
-// /ckc admin_panel on | off
+// /ckc admin_panel
 // /ckc access [everyone | owner | ops_only]
 //
 // on and off are literals rather than a boolean argument, so tab completion offers the two words
@@ -87,11 +87,14 @@ public final class ChunkConnectorCommands {
 
     // Operators only, and checked again on every action the panel sends. This one does show other
     // players' holdings and can delete them.
+    //
+    // No on/off: it opens a modal screen, which closes with Escape like every other screen in the
+    // game. A command to close something you can already close is a second way to do the same
+    // thing, and the wrong one to reach for.
     private static LiteralArgumentBuilder<CommandSourceStack> adminPanel() {
         return Commands.literal("admin_panel")
                 .requires(source -> source.hasPermission(2))
-                .then(Commands.literal("on").executes(context -> adminPanel(context.getSource(), true)))
-                .then(Commands.literal("off").executes(context -> adminPanel(context.getSource(), false)));
+                .executes(context -> adminPanel(context.getSource()));
     }
 
     private static int map(CommandSourceStack source, boolean enabled, int radius) {
@@ -115,17 +118,13 @@ public final class ChunkConnectorCommands {
         return 1;
     }
 
-    private static int adminPanel(CommandSourceStack source, boolean open) {
+    private static int adminPanel(CommandSourceStack source) {
         ServerPlayer player = source.getPlayer();
         if (player == null) {
             source.sendFailure(Component.literal("The admin panel belongs to a player."));
             return 0;
         }
-        if (open) {
-            AdminService.open(player);
-        } else {
-            AdminService.close(player);
-        }
+        AdminService.open(player);
         return 1;
     }
 

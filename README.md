@@ -44,7 +44,7 @@ Craft a **Chunk Linker** and hold it:
 
 While the Linker is in your hand, every region nearby is outlined in the world — its border only,
 as a fence at eye level, in a colour of its own. Other players' regions show up faded. Point at a
-linked chunk and its size and owner appear above the hotbar, tinted to match its outline:
+linked chunk and its size and owner appear just under the crosshair, tinted to match its outline:
 
 ```
 17/32 — Steve
@@ -54,6 +54,10 @@ Regions must be **orthogonally contiguous**. Removing a chunk from the middle of
 into two separate regions rather than refusing the edit. Watch the colours when you do: the two
 halves come back as two different ones, which is the warning that anything spanning the split is
 no longer linked together.
+
+The rules are on the Linker's tooltip rather than repeated in chat every time you click — nothing
+the wand does writes to chat at all. Momentary answers ("already linked", "split into 2") go to the
+action bar, and the rest you can read on the item when you want it.
 
 Linking grants no rights over the chunks — it doesn't claim, protect, or restrict building. For a
 shared build, one person links the whole thing and everyone else just builds.
@@ -97,7 +101,7 @@ its own colour with green marks throughout, ringed by yellow.
 ## Administering it
 
 ```bash
-/ckc admin_panel on
+/ckc admin_panel
 ```
 
 Operators only. Lists every region on the server, across all dimensions, grouped by who linked it

@@ -1,11 +1,16 @@
 package com.chunkconnector.item;
 
+import java.util.List;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -23,8 +28,31 @@ import com.chunkconnector.region.RegionEditor;
 // is exactly the priority a wand needs.
 public class ChunkLinkerItem extends Item {
 
+    // The rules live here rather than in chat.
+    //
+    // Everything this explains - that regions must touch, that removing a middle chunk splits one,
+    // that a live region keeps a one chunk border ticking - is a thing a player needs to understand
+    // once, not be told every time they click. Saying it on each action was noise; saying it here
+    // means it can be read deliberately, and re-read.
+    private static final String[] TOOLTIP = {
+            "tooltip.chunkconnector.chunk_linker.use",
+            "tooltip.chunkconnector.chunk_linker.remove",
+            "tooltip.chunkconnector.chunk_linker.contiguous",
+            "tooltip.chunkconnector.chunk_linker.split",
+            "tooltip.chunkconnector.chunk_linker.border",
+            "tooltip.chunkconnector.chunk_linker.rights"
+    };
+
     public ChunkLinkerItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context,
+                                List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+        for (String key : TOOLTIP) {
+            tooltipComponents.add(Component.translatable(key).withStyle(ChatFormatting.GRAY));
+        }
     }
 
     @Override

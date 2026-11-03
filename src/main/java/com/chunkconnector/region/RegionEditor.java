@@ -111,16 +111,15 @@ public class RegionEditor {
         // than at the call sites so no future way of editing a region can forget it.
         RegionSync.sendToAll(level);
 
-        Component message = Component.literal(target.size() + "/" + cap);
+        // No size confirmation for an ordinary link: the readout under the crosshair is already
+        // showing n/x for the chunk being pointed at, and it updates from the sync above. Only the
+        // things the readout cannot show get said out loud.
         if (mine.size() > 1) {
-            message = Component.literal("Merged " + mine.size() + " regions — " + target.size() + "/" + cap);
+            inform(player, Component.literal("Merged " + mine.size() + " regions"));
+        } else if (foreignNeighbour) {
+            inform(player, Component.literal("Not connected — neighbour is someone else's"));
         }
-        player.displayClientMessage(message, true);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.6F, 1.4F);
-
-        if (foreignNeighbour) {
-            inform(player, Component.literal("Not connected to the adjacent region — it belongs to someone else."));
-        }
     }
 
     public static void unlink(ServerLevel level, ServerPlayer player, ChunkPos pos, RegionActivator activator) {
@@ -141,44 +140,18 @@ public class RegionEditor {
         int cap = Config.MAX_REGION_SIZE.get();
 
         if (result.isEmpty()) {
-            player.displayClientMessage(Component.literal("Region removed"), true);
-        } else if (result.size() == 1) {
-            player.displayClientMessage(Component.literal(result.get(0).size() + "/" + cap), true);
-        } else {
+            inform(player, Component.literal("Region removed"));
+        } else if (result.size() > 1) {
             // Splitting is allowed rather than refused, because refusing would mean a line-shaped
-            // region could only ever be edited from its ends. The warning matters though: a machine
-            // spanning the split has just stopped being coherent.
+            // region could only ever be edited from its ends. What a split MEANS is on the Linker's
+            // tooltip; all that is worth saying in the moment is that one happened, since the
+            // highlight is about to show it in two colours anyway.
             for (ChunkRegion piece : result) {
                 activator.forget(level, piece);
             }
-            inform(player, Component.literal("Region split into " + result.size()
-                    + " — anything spanning the split is no longer linked together."));
+            inform(player, Component.literal("Split into " + result.size() + " regions"));
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 0.5F, 1.0F);
-
-        if (bordersAnyRegion(store, pos)) {
-            // Said out loud because the alternative is a player concluding the tool is broken.
-            // Chunk ticket levels spread to neighbouring chunks, so a chunk touching a live region
-            // keeps block ticking no matter what it is a member of - see RegionActivator.
-            inform(player, Component.literal(
-                    "Still bordering a linked region, so it keeps ticking while that one is awake."));
-        }
-    }
-
-    // All eight neighbours, not the four that linking uses: ticket levels propagate diagonally too,
-    // so a chunk touching a region only at a corner is still inside its ticking border.
-    private static boolean bordersAnyRegion(RegionStore store, ChunkPos pos) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) {
-                    continue;
-                }
-                if (store.regionAt(new ChunkPos(pos.x + dx, pos.z + dz)) != null) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private static Component ownerSuffix(ServerLevel level, ChunkRegion region, ServerPlayer viewer) {
@@ -207,13 +180,19 @@ public class RegionEditor {
                 .orElse(owner.toString().substring(0, 8));
     }
 
+    // Everything the wand says goes to the action bar, never chat.
+    //
+    // These are momentary answers to a click, not a record worth keeping - and chat is a record,
+    // shared with whatever else is writing to it. Someone linking thirty chunks would otherwise
+    // bury their own conversation under the tool. What a player needs to UNDERSTAND rather than be
+    // told once lives on the Linker's tooltip, where it can be read deliberately.
     private static void refuse(ServerPlayer player, Component reason) {
-        player.displayClientMessage(reason.copy().withStyle(ChatFormatting.RED), false);
+        player.displayClientMessage(reason.copy().withStyle(ChatFormatting.RED), true);
         player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.6F, 1.0F);
     }
 
     private static void inform(ServerPlayer player, Component message) {
-        player.displayClientMessage(message.copy().withStyle(ChatFormatting.GRAY), false);
+        player.displayClientMessage(message.copy().withStyle(ChatFormatting.GRAY), true);
     }
 
     private RegionEditor() {

@@ -40,7 +40,10 @@ public final class AdminService {
         send(player, true);
     }
 
-    public static void close(ServerPlayer player) {
+    // Not a command - the panel is a modal screen and closes with Escape. This is for the two cases
+    // where the SERVER decides the panel should go away: the viewer no longer has permission, and a
+    // teleport that moves them out from under it.
+    static void close(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, new AdminDataPayload(false, List.of()));
     }
 

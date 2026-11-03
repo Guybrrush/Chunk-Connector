@@ -1,5 +1,12 @@
 {
   "item.chunkconnector.chunk_linker": "Chunk Linker",
 
+  "tooltip.chunkconnector.chunk_linker.use": "Right-click a block to link its chunk",
+  "tooltip.chunkconnector.chunk_linker.remove": "Left-click to unlink it",
+  "tooltip.chunkconnector.chunk_linker.contiguous": "Chunks must touch edge to edge. Touching two of your own regions merges them.",
+  "tooltip.chunkconnector.chunk_linker.split": "Unlinking from the middle splits a region in two. Each half then loads on its own, so anything built across the split no longer keeps step.",
+  "tooltip.chunkconnector.chunk_linker.border": "A live region also keeps the chunks around it ticking, so unlinking one that still touches it won't stop it.",
+  "tooltip.chunkconnector.chunk_linker.rights": "Linking claims nothing. Anyone can still build here.",
+
   "chunkconnector.config.title": "Chunk Connector"
 }
