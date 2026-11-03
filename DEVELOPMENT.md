@@ -118,19 +118,28 @@ render distance.
 **It reproduces with Create alone**, with this mod uninstalled and no chunk loader of any kind, at
 render distance 5 and simulation distance 5. So nothing here causes it and nothing here can fix it.
 
-**The trigger is not pinned down**, and the obvious reading of it is wrong. It looked at first like
-the contraption leaving render distance and coming back, matching
-[Create #10660](https://github.com/Creators-of-Create/Create/issues/10660). But the distance needed
-turned out to be a few blocks of flight — nowhere near the ~80 blocks that render distance 5 would
-require — so whatever this is, leaving view is not it, and whether it is even the same fault as
-that report is an open question.
+**The trigger is the contraption leaving render distance while moving, and being looked at again**
+— which matches [Create #10660](https://github.com/Creators-of-Create/Create/issues/10660):
 
-What has held so far: the piston was *in motion* each time, vertically, and configured to place
+> The train renders correctly if it is already inside my render distance at the moment I join the
+> server. The problem only occurs when the train enters my render distance while I am already
+> connected and playing.
+
+Which is why relogging beside the machine fixes it and relogging away from it does not.
+
+The movement needed can be tiny — a few blocks of flight — and that is not evidence against the
+above. Render distance is a radius, and what matters is the machine crossing it, not how far the
+player travels. Park yourself so the machine sits near the edge of view and a couple of steps is
+enough to take it out and back.
+
+Note also that what the player *sees* and what the server *processes* part company here: the
+client stops drawing a chunk on its own render radius while the chunk carries on ticking. The
+contraption keeps moving through the whole window.
+
+What else has held: the piston was in motion every time, vertically, and is configured to place
 only when its anchor is destroyed, so it is permanently a contraption entity and never becomes
-world blocks. Raising simulation distance from 5 to 12, which widens the band of chunks that tick
-without being rendered, did not visibly change how often it happened — though that was a handful of
-attempts rather than a measured rate, so it argues the band is not *necessary* rather than that it
-has no effect.
+world blocks. Raising simulation distance from 5 to 12 did not visibly change how often it
+happened, though that was a handful of attempts rather than a measured rate.
 
 Testing stack: Create 6.0.10, Flywheel 1.0.6, Minecraft 1.21.1, NeoForge 21.1.248.
 
