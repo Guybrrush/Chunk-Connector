@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
@@ -131,8 +132,7 @@ public class RegionActivator {
     public void tick(ServerLevel level) {
         RegionStore store = RegionStore.get(level);
         Map<UUID, Held> levelStates = statesFor(level);
-        int margin = level.getServer().getPlayerList().getSimulationDistance()
-                + Config.PRELOAD_MARGIN.get();
+        int margin = playerReach(level) + Config.PRELOAD_MARGIN.get();
 
         for (ChunkRegion region : store.regions()) {
             Held held = levelStates.computeIfAbsent(region.id(), id -> new Held());
@@ -287,6 +287,24 @@ public class RegionActivator {
             }
         }
         return missing;
+    }
+
+    // How far out a player makes chunks tick on their own - the thing PRELOAD_MARGIN is measured
+    // from, because the race it prevents is a member starting to tick from the player's own ticket
+    // while the rest of the region is still inert.
+    //
+    // The SMALLER of the two distances, not the simulation distance alone. Simulation distance
+    // only feeds tickingTicketsTracker, which decides what ticks among the chunks that exist;
+    // loading is driven separately by view distance. A chunk past view distance is never loaded,
+    // so simulation distance cannot tick it, and the real reach is whichever runs out first.
+    //
+    // They are usually equal and this made no difference for a long time. Set simulation distance
+    // above view distance - which a test here did - and taking simulation distance alone inflates
+    // the margin by the gap, so regions stay awake chunks beyond anywhere a player could have
+    // woken them, looking stuck.
+    private int playerReach(ServerLevel level) {
+        PlayerList players = level.getServer().getPlayerList();
+        return Math.min(players.getViewDistance(), players.getSimulationDistance());
     }
 
     // Proximity rather than "is it loaded": asking whether a chunk is loaded would be circular,

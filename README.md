@@ -77,7 +77,7 @@ Server-side, in `serverconfig/chunkconnector-server.toml`:
 | --- | --- | --- |
 | `accessMode` | `OWNER` | `EVERYONE`, `OWNER` (owner or an operator removes), or `OPS_ONLY` |
 | `maxRegionSize` | 32 | Most chunks allowed in one region |
-| `preloadMarginChunks` | 4 | How far out a region starts waking up |
+| `preloadMarginChunks` | 4 | How far out a region starts waking up, beyond your own loading range |
 
 `accessMode` can also be changed in game with `/ckc access`, without a restart.
 `preloadMarginChunks` isn't a performance setting — regions start waking *before* you're close
