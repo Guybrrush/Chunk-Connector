@@ -2,9 +2,30 @@
 
 The mod's whole promise is invisible when it's working: nothing breaks. So the only way to know it
 is doing anything is to build something that breaks *without* it, and show that it doesn't *with*
-it. This is that test, written down so it can be run again after a change.
+it. Two tests follow: one that reproduces the real failure, and one that measures.
 
-## The machine
+## The real one: a crane on a sequenced gearshift
+
+This is the failure the mod was written for, so it is the test that matters.
+
+A Create crane that fetches a stack at point A, rotates to point B, lowers a rope, breaks the
+stack, and returns — driven on a loop by a **sequenced gearshift**, with the gearshift and the
+assembly it drives in **different chunks**.
+
+Put the gearshift where you will be standing and the assembly far enough away to leave your own
+range. That way the counter keeps running while the thing it commands is frozen, which is the crane
+bug exactly: the sequencer counts out instructions the assembly never performed, and nothing
+re-syncs them afterwards.
+
+Run it unlinked first and break it. Then link the chunks into one region and fail to break it.
+
+**Result as of the last run: broke on the first attempt unlinked, and would not break linked.**
+
+Verify the asymmetry actually happened rather than assuming it — `/ckc map on` should show the
+gearshift's chunk green and the assembly's chunk bare during the unlinked run. If both stay green
+you were never far enough out, and a passing linked run proves nothing.
+
+## The measured one: two clocks
 
 Two identical machines, far enough apart that one is well outside simulation distance when you
 stand at the other.
