@@ -223,6 +223,26 @@ public final class RegionHighlightRenderer {
         // centred on the line, so the alignment that cost is kept.
         float offsetX = perpX * BORDER_WIDTH * 0.5F;
         float offsetZ = perpZ * BORDER_WIDTH * 0.5F;
+
+        // Run past the chunk corner by half a width wherever the perimeter turns.
+        //
+        // A side stopping dead on the corner leaves the corner square unfilled, because the
+        // perpendicular wall occupies a strip half a width either side of its own line and the
+        // two therefore stop short of each other - the notch that width reintroduced. Overrunning
+        // by exactly half a width makes the two walls overlap in a square the size of the border,
+        // which closes the corner and reads as a deliberate post rather than a join.
+        //
+        // Ends that merge with a collinear side are left alone: those already meet exactly, and
+        // overrunning there would double the wall up along the seam.
+        float reach = BORDER_WIDTH * 0.5F;
+        float startRun = startIsCorner ? reach : 0.0F;
+        float endRun = endIsCorner ? reach : 0.0F;
+        // The side runs in the same direction its columns are stepped in, so that doubles as the
+        // along-axis without working it out again.
+        float fromX = ax - stepX * startRun;
+        float fromZ = az - stepZ * startRun;
+        float toX = bx + stepX * endRun;
+        float toZ = bz + stepZ * endRun;
         // Terrain height belongs to a COLUMN, but the curtain's corners sit on the lines between
         // columns. Reading one height per step and using it for both of that step's edges is what
         // left a seam at every change in elevation: two quads meeting at one line, each computing
@@ -257,10 +277,10 @@ public final class RegionHighlightRenderer {
 
             float from = step / (float) STEPS_PER_SIDE;
             float to = (step + 1) / (float) STEPS_PER_SIDE;
-            float x1 = Mth.lerp(from, ax, bx);
-            float z1 = Mth.lerp(from, az, bz);
-            float x2 = Mth.lerp(to, ax, bx);
-            float z2 = Mth.lerp(to, az, bz);
+            float x1 = Mth.lerp(from, fromX, toX);
+            float z1 = Mth.lerp(from, fromZ, toZ);
+            float x2 = Mth.lerp(to, fromX, toX);
+            float z2 = Mth.lerp(to, fromZ, toZ);
 
             float hAlpha1 = horizontalAlpha(from, startIsCorner, endIsCorner);
             float hAlpha2 = horizontalAlpha(to, startIsCorner, endIsCorner);
