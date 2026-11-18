@@ -47,7 +47,7 @@ public final class RegionHighlightRenderer {
 
     // The curtain is see-through except where the perimeter turns, which is solid.
     private static final int CURTAIN_ALPHA = 64;
-    private static final int CORNER_ALPHA = 255;
+    private static final int CORNER_ALPHA = 204;
     private static final float GRADIENT_BLOCKS = 5.0F;
 
     // The boundary glows where it meets the ground, and the curtain above catches that light
@@ -58,16 +58,25 @@ public final class RegionHighlightRenderer {
     private static final int GLOW_ALPHA = 235;
     private static final float GLOW_WHITEN = 0.35F;
 
-    // Slow, and not in step along the boundary, so it reads as a light flickering rather than the
-    // whole outline pulsing at once.
-    private static final float FLICKER_MIN = 0.62F;
+    // How dark the shimmer is allowed to pull the light down. Not to nothing - the boundary
+    // should never go out, only brighten and dim.
+    private static final float SHIMMER_FLOOR = 0.55F;
+
+    // Vertical stations through the lit stretch: one per block, so the diagonal shimmer has
+    // vertices to be sampled at.
+    private static final int GLOW_STEPS = 7;
 
     // Top and bottom fade out over this rather than stopping dead. The curtain still has no real
     // limit - it just stops being visible before it gets there, the way distance does it.
     private static final float VERTICAL_FADE = 64.0F;
 
-    // Each outline sits this far inside its own border rather than exactly on it, so two adjacent
-    // regions do not land their curtains in the same plane and z-fight.
+    // Nudged inward ONLY where the chunk across the border belongs to a different region.
+    //
+    // Two regions sharing a border would otherwise land their curtains in the same plane and
+    // z-fight. Applying it everywhere was the easy version and the wrong one: it lifted every
+    // pane off the chunk line, so perpendicular panes met a twelfth of a block apart and corners
+    // never closed. The border belongs exactly on the chunk boundary, and the nudge belongs only
+    // where there is something to collide with - which is rare.
     private static final float INSET = 0.08F;
 
     // Depth-tested, so terrain hides it. Depth WRITE is off, which is what lets the far side of a
@@ -141,23 +150,27 @@ public final class RegionHighlightRenderer {
                 // neighbour along the side carries the same facing, the two sides are collinear
                 // and simply merge - no post, no seam.
                 if (!region.contains(cx - 1, cz)) {
+                    float in = inset(region, cx - 1, cz);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west + INSET, north, west + INSET, south, west, north, 0, 1,
+                            west + in, north, west + in, south, west, north, 0, 1,
                             !sameSide(region, cx, cz - 1, -1, 0), !sameSide(region, cx, cz + 1, -1, 0));
                 }
                 if (!region.contains(cx + 1, cz)) {
+                    float in = inset(region, cx + 1, cz);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            east - INSET, north, east - INSET, south, east - 1, north, 0, 1,
+                            east - in, north, east - in, south, east - 1, north, 0, 1,
                             !sameSide(region, cx, cz - 1, 1, 0), !sameSide(region, cx, cz + 1, 1, 0));
                 }
                 if (!region.contains(cx, cz - 1)) {
+                    float in = inset(region, cx, cz - 1);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west, north + INSET, east, north + INSET, west, north, 1, 0,
+                            west, north + in, east, north + in, west, north, 1, 0,
                             !sameSide(region, cx - 1, cz, 0, -1), !sameSide(region, cx + 1, cz, 0, -1));
                 }
                 if (!region.contains(cx, cz + 1)) {
+                    float in = inset(region, cx, cz + 1);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west, south - INSET, east, south - INSET, west, south - 1, 1, 0,
+                            west, south - in, east, south - in, west, south - 1, 1, 0,
                             !sameSide(region, cx - 1, cz, 0, 1), !sameSide(region, cx + 1, cz, 0, 1));
                 }
             }
@@ -165,6 +178,13 @@ public final class RegionHighlightRenderer {
 
         buffers.endBatch(REGION_SURFACE);
         poseStack.popPose();
+    }
+
+    // Only the chunk across a shared border with ANOTHER region earns the nudge. An unlinked
+    // neighbour has no curtain to collide with, so the pane sits exactly on the chunk line.
+    private static float inset(ClientRegionCache.Entry region, int chunkX, int chunkZ) {
+        ClientRegionCache.Entry neighbour = ClientRegionCache.at(new ChunkPos(chunkX, chunkZ));
+        return neighbour != null && !neighbour.id().equals(region.id()) ? INSET : 0.0F;
     }
 
     // Does the neighbouring chunk carry a perimeter side facing the same way? If so the two are
@@ -213,7 +233,6 @@ public final class RegionHighlightRenderer {
 
             float hAlpha1 = horizontalAlpha(from, startIsCorner, endIsCorner);
             float hAlpha2 = horizontalAlpha(to, startIsCorner, endIsCorner);
-            float flicker = flicker(seconds, x1, z1);
 
             float[] stations = stations(bottom, top, ground);
             for (int i = 0; i < stations.length - 1; i++) {
@@ -222,8 +241,8 @@ public final class RegionHighlightRenderer {
                 if (yHigh - yLow < 0.01F) {
                     continue;
                 }
-                band(pose, consumer, rgb, x1, z1, x2, z2, yLow, yHigh,
-                        hAlpha1, hAlpha2, ground, flicker, bottom, top);
+                band(pose, consumer, rgb, seconds, x1, z1, x2, z2, yLow, yHigh,
+                        hAlpha1, hAlpha2, ground, bottom, top);
             }
         }
     }
@@ -232,17 +251,19 @@ public final class RegionHighlightRenderer {
     // glow - and one long span everywhere else, so a 384-block curtain costs a handful of quads
     // rather than one per block.
     private static float[] stations(float bottom, float top, float ground) {
-        float[] stations = {
-                bottom,
-                bottom + VERTICAL_FADE,
-                ground - 1.0F,
-                ground,
-                ground + GLOW_RISE * 0.25F,
-                ground + GLOW_RISE * 0.6F,
-                ground + GLOW_RISE,
-                top - VERTICAL_FADE,
-                top
-        };
+        // A block apart through the lit stretch, because the shimmer is a diagonal pattern and a
+        // pattern sampled at the vertices needs vertices to be sampled at. Coarse everywhere else,
+        // where nothing varies with height except the two fades.
+        float[] stations = new float[GLOW_STEPS + 5];
+        int n = 0;
+        stations[n++] = bottom;
+        stations[n++] = bottom + VERTICAL_FADE;
+        for (int i = 0; i <= GLOW_STEPS; i++) {
+            stations[n++] = ground - 1.0F + (GLOW_RISE + 1.0F) * i / GLOW_STEPS;
+        }
+        stations[n++] = top - VERTICAL_FADE;
+        stations[n] = top;
+
         for (int i = 0; i < stations.length; i++) {
             stations[i] = Mth.clamp(stations[i], bottom, top);
         }
@@ -267,65 +288,75 @@ public final class RegionHighlightRenderer {
         return Mth.lerp(toward, CORNER_ALPHA, CURTAIN_ALPHA);
     }
 
-    private static void band(Matrix4f pose, VertexConsumer consumer, int rgb,
+    // Every value is computed per VERTEX. Doing it once per horizontal step and applying it flat
+    // across that step is what produced the fixed bands of differing opacity: each block got one
+    // number and wore it from top to bottom. Evaluated at the vertices, neighbouring quads agree
+    // exactly where they meet, and the pattern runs continuously across the whole curtain.
+    private static void band(Matrix4f pose, VertexConsumer consumer, int rgb, float seconds,
                              float x1, float z1, float x2, float z2, float yLow, float yHigh,
-                             float hAlpha1, float hAlpha2, float ground, float flicker,
-                             float bottom, float top) {
-        int lowRgb = litColour(rgb, yLow, ground, flicker);
-        int highRgb = litColour(rgb, yHigh, ground, flicker);
+                             float hAlpha1, float hAlpha2, float ground, float bottom, float top) {
+        float lit11 = lit(seconds, x1, z1, yLow, ground);
+        float lit21 = lit(seconds, x2, z2, yLow, ground);
+        float lit22 = lit(seconds, x2, z2, yHigh, ground);
+        float lit12 = lit(seconds, x1, z1, yHigh, ground);
 
         quad(pose, consumer,
-                x1, yLow, z1, lowRgb, alpha(hAlpha1, yLow, ground, flicker, bottom, top),
-                x2, yLow, z2, lowRgb, alpha(hAlpha2, yLow, ground, flicker, bottom, top),
-                x2, yHigh, z2, highRgb, alpha(hAlpha2, yHigh, ground, flicker, bottom, top),
-                x1, yHigh, z1, highRgb, alpha(hAlpha1, yHigh, ground, flicker, bottom, top));
+                x1, yLow, z1, litColour(rgb, lit11), alpha(hAlpha1, lit11, yLow, bottom, top),
+                x2, yLow, z2, litColour(rgb, lit21), alpha(hAlpha2, lit21, yLow, bottom, top),
+                x2, yHigh, z2, litColour(rgb, lit22), alpha(hAlpha2, lit22, yHigh, bottom, top),
+                x1, yHigh, z1, litColour(rgb, lit12), alpha(hAlpha1, lit12, yHigh, bottom, top));
     }
 
-    // How much of the ground light reaches this height: full at the ground and below it, falling
-    // off over GLOW_RISE above. Full below rather than zero because the contact would otherwise
-    // have a dark line through it; terrain occludes that stretch anyway.
-    private static float glow(float y, float ground, float flicker) {
+    // How strongly the ground light reaches this point: the falloff with height, modulated by the
+    // shimmer travelling across the surface.
+    private static float lit(float seconds, float x, float z, float y, float ground) {
+        float falloff;
         if (y > ground + GLOW_RISE) {
             return 0.0F;
+        } else if (y <= ground) {
+            // Full at the contact and below it, rather than zero, or the join would have a dark
+            // line through it. Terrain occludes that stretch anyway.
+            falloff = 1.0F;
+        } else {
+            float above = (y - ground) / GLOW_RISE;
+            falloff = (1.0F - above) * (1.0F - above);
         }
-        if (y <= ground) {
-            return flicker;
-        }
-        float above = (y - ground) / GLOW_RISE;
-        float falloff = 1.0F - above;
-        return falloff * falloff * flicker;
+        return falloff * (SHIMMER_FLOOR + (1.0F - SHIMMER_FLOOR) * shimmer(seconds, x, z, y));
+    }
+
+    // Two diagonal bands crossing at different angles and speeds, taking the brighter of the
+    // two - the same construction as Foghorn's bubble edge, and for the same reason: one moving
+    // stripe reads as a scanline, two crossing ones read as a shimmer.
+    //
+    // The surface coordinate is (x + z) along the boundary and y up it. x + z is continuous
+    // everywhere on a chunk-aligned perimeter, including around corners, so the pattern crosses
+    // from one side to the next without a seam or a restart.
+    private static float shimmer(float seconds, float x, float z, float y) {
+        float along = x + z;
+        float band1 = Mth.sin((along + y) * 0.55F + seconds * 1.3F) * 0.5F + 0.5F;
+        float band2 = Mth.sin((along - y) * 0.41F - seconds * 0.9F) * 0.5F + 0.5F;
+        return Math.max(band1, band2);
     }
 
     // Brightened toward white where the light is strongest, because opacity alone reads as thicker
     // glass rather than as something glowing.
-    private static int litColour(int rgb, float y, float ground, float flicker) {
-        float lit = glow(y, ground, flicker) * GLOW_WHITEN;
-        int red = Math.round(Mth.lerp(lit, (rgb >> 16) & 0xFF, 255));
-        int green = Math.round(Mth.lerp(lit, (rgb >> 8) & 0xFF, 255));
-        int blue = Math.round(Mth.lerp(lit, rgb & 0xFF, 255));
+    private static int litColour(int rgb, float lit) {
+        float toward = lit * GLOW_WHITEN;
+        int red = Math.round(Mth.lerp(toward, (rgb >> 16) & 0xFF, 255));
+        int green = Math.round(Mth.lerp(toward, (rgb >> 8) & 0xFF, 255));
+        int blue = Math.round(Mth.lerp(toward, rgb & 0xFF, 255));
         return (red << 16) | (green << 8) | blue;
     }
 
-    // The glow raises opacity TOWARDS GLOW_ALPHA rather than scaling what is already there — a
+    // The light raises opacity TOWARDS GLOW_ALPHA rather than scaling what is already there — a
     // pane at a quarter opacity has to end up brighter where the light hits it, not a quarter of
     // brighter. The vertical fade then scales the result, so the top and bottom still go out
     // whatever else is happening at that height.
-    private static int alpha(float horizontal, float y, float ground, float flicker,
-                             float bottom, float top) {
+    private static int alpha(float horizontal, float lit, float y, float bottom, float top) {
         float fade = Math.min(
                 Mth.clamp((y - bottom) / VERTICAL_FADE, 0.0F, 1.0F),
                 Mth.clamp((top - y) / VERTICAL_FADE, 0.0F, 1.0F));
-        float lit = Mth.lerp(glow(y, ground, flicker), horizontal, GLOW_ALPHA);
-        return Mth.clamp(Math.round(lit * fade), 0, 255);
-    }
-
-    // Two slow waves of different periods, phased along the boundary, so neither the timing nor
-    // the position repeats in any way the eye can lock onto.
-    private static float flicker(float seconds, float x, float z) {
-        float a = Mth.sin(seconds * 1.3F + (x + z) * 0.08F);
-        float b = Mth.sin(seconds * 0.47F - (x - z) * 0.05F);
-        float mixed = 0.5F + 0.25F * (a + b);
-        return FLICKER_MIN + (1.0F - FLICKER_MIN) * Mth.clamp(mixed, 0.0F, 1.0F);
+        return Mth.clamp(Math.round(Mth.lerp(lit, horizontal, GLOW_ALPHA) * fade), 0, 255);
     }
 
     private static void quad(Matrix4f pose, VertexConsumer consumer,
