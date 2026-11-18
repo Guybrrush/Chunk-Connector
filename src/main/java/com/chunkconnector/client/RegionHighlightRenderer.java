@@ -1,6 +1,5 @@
 package com.chunkconnector.client;
 
-import java.util.Arrays;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -65,6 +64,7 @@ public final class RegionHighlightRenderer {
     // Vertical stations through the lit stretch: one per block, so the diagonal shimmer has
     // vertices to be sampled at.
     private static final int GLOW_STEPS = 7;
+    private static final int STATION_COUNT = GLOW_STEPS + 5;
 
     // Top and bottom fade out over this rather than stopping dead. The curtain still has no real
     // limit - it just stops being visible before it gets there, the way distance does it.
@@ -210,19 +210,37 @@ public final class RegionHighlightRenderer {
                              float ax, float az, float bx, float bz,
                              int sampleX, int sampleZ, int stepX, int stepZ,
                              boolean startIsCorner, boolean endIsCorner) {
+        // Terrain height belongs to a COLUMN, but the curtain's corners sit on the lines between
+        // columns. Reading one height per step and using it for both of that step's edges is what
+        // left a seam at every change in elevation: two quads meeting at one line, each computing
+        // that line from a different ground. A vertex height averaged from the two columns it sits
+        // between is shared exactly by the quads either side of it, so there is nothing to
+        // disagree about.
+        float[] columns = new float[STEPS_PER_SIDE + 2];
+        boolean[] known = new boolean[STEPS_PER_SIDE + 2];
+        for (int i = -1; i <= STEPS_PER_SIDE; i++) {
+            int blockX = sampleX + stepX * i;
+            int blockZ = sampleZ + stepZ * i;
+            if (level.hasChunk(SectionPos.blockToSectionCoord(blockX), SectionPos.blockToSectionCoord(blockZ))) {
+                // MOTION_BLOCKING, not MOTION_BLOCKING_NO_LEAVES: the no-leaves map is LIVE_WORLD
+                // and never reaches a client, so asking for it would read an empty heightmap. This
+                // one rides the water surface and ignores grass and flowers.
+                columns[i + 1] = level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+                known[i + 1] = true;
+            }
+        }
+
+        float[] lower = new float[STATION_COUNT];
+        float[] upper = new float[STATION_COUNT];
+
         for (int step = 0; step < STEPS_PER_SIDE; step++) {
-            int blockX = sampleX + stepX * step;
-            int blockZ = sampleZ + stepZ * step;
-            // Nothing is drawn over a chunk the client has not loaded. Its heightmap answers with
-            // the world bottom, which would put the glow on bedrock, and there is no terrain drawn
-            // there to occlude the curtain anyway.
-            if (!level.hasChunk(SectionPos.blockToSectionCoord(blockX), SectionPos.blockToSectionCoord(blockZ))) {
+            // Nothing is drawn over a chunk the client has not loaded: its heightmap answers with
+            // the world bottom, and there is no terrain drawn there to occlude the curtain anyway.
+            if (!known[step + 1]) {
                 continue;
             }
-            // MOTION_BLOCKING, not MOTION_BLOCKING_NO_LEAVES: the no-leaves map is LIVE_WORLD and
-            // never reaches a client, so asking for it would read an empty heightmap. This one
-            // rides the water surface and ignores grass and flowers.
-            float ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+            float groundLeft = vertexGround(columns, known, step);
+            float groundRight = vertexGround(columns, known, step + 1);
 
             float from = step / (float) STEPS_PER_SIDE;
             float to = (step + 1) / (float) STEPS_PER_SIDE;
@@ -234,15 +252,23 @@ public final class RegionHighlightRenderer {
             float hAlpha1 = horizontalAlpha(from, startIsCorner, endIsCorner);
             float hAlpha2 = horizontalAlpha(to, startIsCorner, endIsCorner);
 
-            float[] stations = stations(bottom, top, ground);
-            for (int i = 0; i < stations.length - 1; i++) {
-                float yLow = stations[i];
-                float yHigh = stations[i + 1];
-                if (yHigh - yLow < 0.01F) {
+            // Each edge is cut at its own heights, so a band is a trapezoid that follows the
+            // terrain rather than a rectangle that steps over it. Both edges use the same station
+            // list, so station k means the same thing on each and the quads interlock exactly.
+            columnStations(lower, bottom, top, groundLeft);
+            columnStations(upper, bottom, top, groundRight);
+
+            for (int k = 0; k < STATION_COUNT - 1; k++) {
+                float leftLow = lower[k];
+                float leftHigh = lower[k + 1];
+                float rightLow = upper[k];
+                float rightHigh = upper[k + 1];
+                if (leftHigh - leftLow < 0.01F && rightHigh - rightLow < 0.01F) {
                     continue;
                 }
-                band(pose, consumer, rgb, seconds, x1, z1, x2, z2, yLow, yHigh,
-                        hAlpha1, hAlpha2, ground, bottom, top);
+                band(pose, consumer, rgb, seconds, x1, z1, x2, z2,
+                        leftLow, leftHigh, rightLow, rightHigh,
+                        hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
             }
         }
     }
@@ -250,25 +276,41 @@ public final class RegionHighlightRenderer {
     // The heights the curtain is cut at. Dense where something changes - the two fades and the
     // glow - and one long span everywhere else, so a 384-block curtain costs a handful of quads
     // rather than one per block.
-    private static float[] stations(float bottom, float top, float ground) {
-        // A block apart through the lit stretch, because the shimmer is a diagonal pattern and a
-        // pattern sampled at the vertices needs vertices to be sampled at. Coarse everywhere else,
-        // where nothing varies with height except the two fades.
-        float[] stations = new float[GLOW_STEPS + 5];
-        int n = 0;
-        stations[n++] = bottom;
-        stations[n++] = bottom + VERTICAL_FADE;
-        for (int i = 0; i <= GLOW_STEPS; i++) {
-            stations[n++] = ground - 1.0F + (GLOW_RISE + 1.0F) * i / GLOW_STEPS;
+    // The height a vertex sits at: the mean of the columns either side of it, so the two quads
+    // that share the vertex read the same number. Falls back to whichever neighbour is known at
+    // the ends of a side, where the other one is in a chunk that may not be loaded.
+    private static float vertexGround(float[] columns, boolean[] known, int vertex) {
+        boolean leftKnown = known[vertex];
+        boolean rightKnown = known[vertex + 1];
+        if (leftKnown && rightKnown) {
+            return (columns[vertex] + columns[vertex + 1]) * 0.5F;
         }
-        stations[n++] = top - VERTICAL_FADE;
-        stations[n] = top;
+        return leftKnown ? columns[vertex] : columns[vertex + 1];
+    }
 
-        for (int i = 0; i < stations.length; i++) {
-            stations[i] = Mth.clamp(stations[i], bottom, top);
+    // Where this column is cut: a block apart through the lit stretch, because the shimmer is a
+    // diagonal pattern and a pattern sampled at the vertices needs vertices to be sampled at.
+    // Coarse everywhere else, where nothing varies with height except the two fades.
+    //
+    // Written in a FIXED order rather than sorted, because station k has to mean the same thing
+    // in every column for the bands to interlock. A running maximum keeps it monotonic when the
+    // lit stretch runs past one of the fixed heights - which only happens at the very top or
+    // bottom of the world, where it collapses to a zero-height band and is skipped.
+    private static void columnStations(float[] out, float bottom, float top, float ground) {
+        int n = 0;
+        out[n++] = bottom;
+        out[n++] = bottom + VERTICAL_FADE;
+        for (int i = 0; i <= GLOW_STEPS; i++) {
+            out[n++] = ground - 1.0F + (GLOW_RISE + 1.0F) * i / GLOW_STEPS;
         }
-        Arrays.sort(stations);
-        return stations;
+        out[n++] = top - VERTICAL_FADE;
+        out[n] = top;
+
+        float running = bottom;
+        for (int i = 0; i < out.length; i++) {
+            running = Math.max(running, Mth.clamp(out[i], bottom, top));
+            out[i] = running;
+        }
     }
 
     // Solid only where the perimeter turns. A straight run reads as one unbroken pane.
@@ -293,18 +335,20 @@ public final class RegionHighlightRenderer {
     // number and wore it from top to bottom. Evaluated at the vertices, neighbouring quads agree
     // exactly where they meet, and the pattern runs continuously across the whole curtain.
     private static void band(Matrix4f pose, VertexConsumer consumer, int rgb, float seconds,
-                             float x1, float z1, float x2, float z2, float yLow, float yHigh,
-                             float hAlpha1, float hAlpha2, float ground, float bottom, float top) {
-        float lit11 = lit(seconds, x1, z1, yLow, ground);
-        float lit21 = lit(seconds, x2, z2, yLow, ground);
-        float lit22 = lit(seconds, x2, z2, yHigh, ground);
-        float lit12 = lit(seconds, x1, z1, yHigh, ground);
+                             float x1, float z1, float x2, float z2,
+                             float leftLow, float leftHigh, float rightLow, float rightHigh,
+                             float hAlpha1, float hAlpha2, float groundLeft, float groundRight,
+                             float bottom, float top) {
+        float lit11 = lit(seconds, x1, z1, leftLow, groundLeft);
+        float lit21 = lit(seconds, x2, z2, rightLow, groundRight);
+        float lit22 = lit(seconds, x2, z2, rightHigh, groundRight);
+        float lit12 = lit(seconds, x1, z1, leftHigh, groundLeft);
 
         quad(pose, consumer,
-                x1, yLow, z1, litColour(rgb, lit11), alpha(hAlpha1, lit11, yLow, bottom, top),
-                x2, yLow, z2, litColour(rgb, lit21), alpha(hAlpha2, lit21, yLow, bottom, top),
-                x2, yHigh, z2, litColour(rgb, lit22), alpha(hAlpha2, lit22, yHigh, bottom, top),
-                x1, yHigh, z1, litColour(rgb, lit12), alpha(hAlpha1, lit12, yHigh, bottom, top));
+                x1, leftLow, z1, litColour(rgb, lit11), alpha(hAlpha1, lit11, leftLow, bottom, top),
+                x2, rightLow, z2, litColour(rgb, lit21), alpha(hAlpha2, lit21, rightLow, bottom, top),
+                x2, rightHigh, z2, litColour(rgb, lit22), alpha(hAlpha2, lit22, rightHigh, bottom, top),
+                x1, leftHigh, z1, litColour(rgb, lit12), alpha(hAlpha1, lit12, leftHigh, bottom, top));
     }
 
     // How strongly the ground light reaches this point: the falloff with height, modulated by the
