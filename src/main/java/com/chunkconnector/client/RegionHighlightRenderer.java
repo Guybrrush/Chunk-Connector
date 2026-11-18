@@ -61,6 +61,25 @@ public final class RegionHighlightRenderer {
     // should never go out, only brighten and dim.
     private static final float SHIMMER_FLOOR = 0.55F;
 
+    // Stripe spacing, in radians per block. A band's wavelength is 2*pi over this, so these are
+    // stripes about eleven and fifteen blocks apart.
+    private static final float BAND_ONE_FREQUENCY = 0.55F;
+    private static final float BAND_TWO_FREQUENCY = 0.41F;
+
+    // Speeds, in WHOLE TURNS per loop rather than radians per second.
+    //
+    // There is no cap on how fast this can go, but there is a condition on it: the clock has to
+    // wrap, and unless every band completes a whole number of cycles by the time it does, the
+    // pattern jumps at the wrap. Counting in turns per loop makes that condition impossible to
+    // break by accident - any integers work, and bigger ones are simply faster.
+    //
+    // Thirteen and nine over a sixty-three second loop is about two blocks a second, which is
+    // speed divided by frequency.
+    private static final int BAND_ONE_SPEED = 13;
+    private static final int BAND_TWO_SPEED = 9;
+    private static final float SHIMMER_LOOP_SECONDS = 62.831853F;
+    private static final long SHIMMER_PERIOD_NANOS = (long) (SHIMMER_LOOP_SECONDS * 1_000_000_000.0);
+
     // Vertical stations through the lit stretch: one per block, so the diagonal shimmer has
     // vertices to be sampled at.
     private static final int GLOW_STEPS = 7;
@@ -147,7 +166,7 @@ public final class RegionHighlightRenderer {
 
         float bottom = level.getMinBuildHeight();
         float top = level.getMaxBuildHeight();
-        float seconds = (System.nanoTime() % 1_000_000_000_000L) / 1_000_000_000.0F;
+        float seconds = (System.nanoTime() % SHIMMER_PERIOD_NANOS) / 1_000_000_000.0F;
 
         for (ClientRegionCache.Entry region : ClientRegionCache.regions()) {
             int rgb = region.colour();
@@ -425,10 +444,17 @@ public final class RegionHighlightRenderer {
     // The surface coordinate is (x + z) along the boundary and y up it. x + z is continuous
     // everywhere on a chunk-aligned perimeter, including around corners, so the pattern crosses
     // from one side to the next without a seam or a restart.
+    // Turns per loop into radians per second, which is what the sine wants.
+    private static float bandSpeed(int turnsPerLoop) {
+        return (float) (2.0 * Math.PI * turnsPerLoop / SHIMMER_LOOP_SECONDS);
+    }
+
     private static float shimmer(float seconds, float x, float z, float y) {
         float along = x + z;
-        float band1 = Mth.sin((along + y) * 0.55F + seconds * 1.3F) * 0.5F + 0.5F;
-        float band2 = Mth.sin((along - y) * 0.41F - seconds * 0.9F) * 0.5F + 0.5F;
+        float band1 = Mth.sin((along + y) * BAND_ONE_FREQUENCY + seconds * bandSpeed(BAND_ONE_SPEED))
+                * 0.5F + 0.5F;
+        float band2 = Mth.sin((along - y) * BAND_TWO_FREQUENCY - seconds * bandSpeed(BAND_TWO_SPEED))
+                * 0.5F + 0.5F;
         return Math.max(band1, band2);
     }
 
