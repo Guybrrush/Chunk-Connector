@@ -79,6 +79,10 @@ public final class RegionHighlightRenderer {
     // where there is something to collide with - which is rare.
     private static final float INSET = 0.08F;
 
+    // How thick the boundary is. Wide enough that neither face is coplanar with the block faces
+    // on the chunk line, narrow enough to still read as a line on the ground.
+    private static final float BORDER_WIDTH = 0.3F;
+
     // Depth-tested, so terrain hides it. Depth WRITE is off, which is what lets the far side of a
     // region blend through the near side. No culling, because a boundary is looked at from both
     // sides.
@@ -152,25 +156,25 @@ public final class RegionHighlightRenderer {
                 if (!region.contains(cx - 1, cz)) {
                     float in = inset(region, cx - 1, cz);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west + in, north, west + in, south, west, north, 0, 1,
+                            west + in, north, west + in, south, west, north, 0, 1, 1, 0,
                             !sameSide(region, cx, cz - 1, -1, 0), !sameSide(region, cx, cz + 1, -1, 0));
                 }
                 if (!region.contains(cx + 1, cz)) {
                     float in = inset(region, cx + 1, cz);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            east - in, north, east - in, south, east - 1, north, 0, 1,
+                            east - in, north, east - in, south, east - 1, north, 0, 1, 1, 0,
                             !sameSide(region, cx, cz - 1, 1, 0), !sameSide(region, cx, cz + 1, 1, 0));
                 }
                 if (!region.contains(cx, cz - 1)) {
                     float in = inset(region, cx, cz - 1);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west, north + in, east, north + in, west, north, 1, 0,
+                            west, north + in, east, north + in, west, north, 1, 0, 0, 1,
                             !sameSide(region, cx - 1, cz, 0, -1), !sameSide(region, cx + 1, cz, 0, -1));
                 }
                 if (!region.contains(cx, cz + 1)) {
                     float in = inset(region, cx, cz + 1);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west, south - in, east, south - in, west, south - 1, 1, 0,
+                            west, south - in, east, south - in, west, south - 1, 1, 0, 0, 1,
                             !sameSide(region, cx - 1, cz, 0, 1), !sameSide(region, cx + 1, cz, 0, 1));
                 }
             }
@@ -209,7 +213,16 @@ public final class RegionHighlightRenderer {
                              int rgb, float seconds, float bottom, float top,
                              float ax, float az, float bx, float bz,
                              int sampleX, int sampleZ, int stepX, int stepZ,
+                             int perpX, int perpZ,
                              boolean startIsCorner, boolean endIsCorner) {
+        // The boundary has thickness: two faces, half a border either side of the chunk line.
+        //
+        // Sitting a single face exactly ON the line put it coplanar with the block faces there,
+        // and coplanar surfaces z-fight - which is what moving it onto the line bought. Giving it
+        // width moves both faces clear of the blocks while leaving the thing they straddle
+        // centred on the line, so the alignment that cost is kept.
+        float offsetX = perpX * BORDER_WIDTH * 0.5F;
+        float offsetZ = perpZ * BORDER_WIDTH * 0.5F;
         // Terrain height belongs to a COLUMN, but the curtain's corners sit on the lines between
         // columns. Reading one height per step and using it for both of that step's edges is what
         // left a seam at every change in elevation: two quads meeting at one line, each computing
@@ -266,7 +279,12 @@ public final class RegionHighlightRenderer {
                 if (leftHigh - leftLow < 0.01F && rightHigh - rightLow < 0.01F) {
                     continue;
                 }
-                band(pose, consumer, rgb, seconds, x1, z1, x2, z2,
+                band(pose, consumer, rgb, seconds,
+                        x1 - offsetX, z1 - offsetZ, x2 - offsetX, z2 - offsetZ,
+                        leftLow, leftHigh, rightLow, rightHigh,
+                        hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
+                band(pose, consumer, rgb, seconds,
+                        x1 + offsetX, z1 + offsetZ, x2 + offsetX, z2 + offsetZ,
                         leftLow, leftHigh, rightLow, rightHigh,
                         hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
             }
@@ -400,7 +418,16 @@ public final class RegionHighlightRenderer {
         float fade = Math.min(
                 Mth.clamp((y - bottom) / VERTICAL_FADE, 0.0F, 1.0F),
                 Mth.clamp((top - y) / VERTICAL_FADE, 0.0F, 1.0F));
-        return Mth.clamp(Math.round(Mth.lerp(lit, horizontal, GLOW_ALPHA) * fade), 0, 255);
+        return perFace(Mth.clamp(Math.round(Mth.lerp(lit, horizontal, GLOW_ALPHA) * fade), 0, 255));
+    }
+
+    // Two faces are drawn, so looking through the boundary means looking through both, and the
+    // tuned numbers would come out around twice as dense as they were set to be. Solving
+    // 1 - (1 - p)^2 = c for p keeps CURTAIN_ALPHA and CORNER_ALPHA meaning what the wall LOOKS
+    // like rather than what one sheet of it contributes.
+    private static int perFace(int combined) {
+        float target = combined / 255.0F;
+        return Math.round(255.0F * (1.0F - (float) Math.sqrt(1.0F - target)));
     }
 
     private static void quad(Matrix4f pose, VertexConsumer consumer,
