@@ -1,5 +1,5 @@
 
-| `/ckc regions enable|disable` | operators | hold regions loaded, or stop without losing them |# Chunk Connector
+# Chunk Connector
 
 For Minecraft 1.21.1 / NeoForge.
 
@@ -54,6 +54,7 @@ build, one person links the whole thing and everyone else just builds.
 | `/ckc map off` | anyone | hide it |
 | `/ckc admin_panel` | operators | every region on the server, grouped by who linked it |
 | `/ckc access <mode>` | operators | who may link and unlink |
+| `/ckc regions enable\|disable` | operators | hold regions loaded, or stop without losing any |
 
 The chunk map is the quickest way to see whether a region is doing what you expect. Each cell is a
 chunk: the fill says what it belongs to — grey for unlinked, otherwise the region's own colour —
