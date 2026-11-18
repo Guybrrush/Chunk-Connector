@@ -73,10 +73,16 @@ public final class RegionHighlightRenderer {
     // pattern jumps at the wrap. Counting in turns per loop makes that condition impossible to
     // break by accident - any integers work, and bigger ones are simply faster.
     //
-    // Thirteen and nine over a sixty-three second loop is about two blocks a second, which is
-    // speed divided by frequency.
-    private static final int BAND_ONE_SPEED = 13;
-    private static final int BAND_TWO_SPEED = 9;
+    // Thirty-nine and twenty-seven over a sixty-three second loop is about seven blocks a second,
+    // which is speed divided by frequency.
+    //
+    // These are the original thirteen and nine tripled, so the two bands keep exactly the
+    // relationship they had and only the rate changes. Their common factor of three means the
+    // combined pattern now repeats three times per loop instead of once - every twenty-one
+    // seconds rather than every sixty-three - which is still far longer than anyone watches one
+    // stretch of boundary for.
+    private static final int BAND_ONE_SPEED = 39;
+    private static final int BAND_TWO_SPEED = 27;
     private static final float SHIMMER_LOOP_SECONDS = 62.831853F;
     private static final long SHIMMER_PERIOD_NANOS = (long) (SHIMMER_LOOP_SECONDS * 1_000_000_000.0);
 
