@@ -1,4 +1,5 @@
-# Chunk Connector
+
+| `/ckc regions enable|disable` | operators | hold regions loaded, or stop without losing them |# Chunk Connector
 
 For Minecraft 1.21.1 / NeoForge.
 

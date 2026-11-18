@@ -19,6 +19,7 @@ import com.chunkconnector.debug.ChunkDebugTracker;
 // /ckc map on [radius] | off
 // /ckc admin_panel
 // /ckc access [everyone | owner | ops_only]
+// /ckc regions [enable | disable]
 //
 // on and off are literals rather than a boolean argument, so tab completion offers the two words
 // that actually mean something here instead of true and false.
@@ -28,7 +29,42 @@ public final class ChunkConnectorCommands {
         dispatcher.register(Commands.literal("ckc")
                 .then(map())
                 .then(adminPanel())
-                .then(access()));
+                .then(access())
+                .then(regions()));
+    }
+
+    // Operators only: it changes what the mod does for everyone on the server.
+    private static LiteralArgumentBuilder<CommandSourceStack> regions() {
+        return Commands.literal("regions")
+                .requires(source -> source.hasPermission(2))
+                .executes(context -> reportRegions(context.getSource()))
+                .then(Commands.literal("enable").executes(context -> setRegions(context.getSource(), true)))
+                .then(Commands.literal("disable").executes(context -> setRegions(context.getSource(), false)));
+    }
+
+    private static int reportRegions(CommandSourceStack source) {
+        boolean enabled = Config.REGIONS_ENABLED.get();
+        source.sendSuccess(() -> Component.literal(enabled
+                ? "Regions are being held loaded."
+                : "Regions are stored but not being held loaded."), false);
+        return 1;
+    }
+
+    private static int setRegions(CommandSourceStack source, boolean enabled) {
+        if (Config.REGIONS_ENABLED.get() == enabled) {
+            source.sendSuccess(() -> Component.literal(
+                    "Regions were already " + (enabled ? "enabled" : "disabled") + "."), false);
+            return 0;
+        }
+        Config.REGIONS_ENABLED.set(enabled);
+        Config.REGIONS_ENABLED.save();
+
+        // Says what was NOT done as well as what was, because the whole reason to reach for this
+        // is fear of losing the regions.
+        source.sendSuccess(() -> Component.literal(enabled
+                ? "Regions enabled — they will be held loaded again from the next tick."
+                : "Regions disabled — every region is kept, they are just no longer held loaded."), true);
+        return 1;
     }
 
     // Operators only: this is server policy, not a personal preference.

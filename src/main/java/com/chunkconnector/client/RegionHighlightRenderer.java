@@ -1,21 +1,20 @@
 package com.chunkconnector.client;
 
-import java.util.HashSet;
-import java.util.OptionalDouble;
-import java.util.Set;
-
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.util.FastColor;
+import net.minecraft.core.SectionPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -28,70 +27,79 @@ import org.joml.Matrix4f;
 import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.item.ChunkLinkerItem;
 
-// Draws a region outline in the world as a fence around its border.
+// Draws a region's boundary as a translucent curtain in the region's own colour.
 //
 // Only the PERIMETER is drawn - a chunk side is included exactly when the chunk beyond it is not
 // in the same region. Interior borders are left out on purpose: the point of a region is that its
 // members behave as one body, and drawing the seams inside it would say the opposite. What a
-// player needs to see is where the body ends.
+// player needs to see is where the body ends, as one outline rather than a grid of boxes.
 //
 // Shown only while the Chunk Linker is held. Regions are a build-time concern, and a permanent
 // overlay across a base would be unusable.
 @EventBusSubscriber(modid = ChunkConnector.MODID, value = Dist.CLIENT)
 public final class RegionHighlightRenderer {
 
-    // The fence is a band around the camera rather than full world height. Full height would cost
-    // nothing to draw but reads terribly: from the ground you would see a wall vanishing into the
-    // sky, with no sense of where you are in it. A band stays centred on the player, so the
-    // outline is always at eye level wherever you stand.
-    private static final int BAND_ABOVE = 10;
-    private static final int BAND_BELOW = 10;
+    // Each perimeter side is a vertical strip split along its length so vertex colours can carry a
+    // gradient. One quad per block is more than the gradient needs, but it is also exactly what the
+    // ground band needs, so both walk the side the same way.
+    private static final int STEPS_PER_SIDE = 16;
+
+    // The curtain is see-through except at the chunk corners, which are solid. Everything between
+    // fades to this over GRADIENT_BLOCKS, so a corner reads as a post without one being drawn.
+    private static final int CURTAIN_ALPHA = 64;
+    private static final int CORNER_ALPHA = 255;
+    private static final float GRADIENT_BLOCKS = 5.0F;
+
+    // The band where the boundary meets the ground, which is the part a player actually navigates
+    // by. One block tall, never more, so it reads as a line on the terrain rather than a second
+    // wall standing on it.
+    private static final float GROUND_BAND_HEIGHT = 1.0F;
+    private static final int GROUND_ALPHA_MIN = 90;
+    private static final int GROUND_ALPHA_MAX = 255;
+    // A travelling wave rather than a uniform pulse: phase comes from world position along the
+    // boundary, so the shimmer runs along it continuously and does not restart at chunk borders.
+    private static final float SHIMMER_WAVELENGTH = 9.0F;
+    private static final float SHIMMER_SPEED = 3.0F;
 
     // Beyond this there is nothing useful to read off the outline, and the chunk is likely not
     // even rendered. Measured to the nearest point of a chunk, not its centre.
     private static final double MAX_DISTANCE = 192.0;
     private static final double MAX_DISTANCE_SQR = MAX_DISTANCE * MAX_DISTANCE;
 
-    private static final int SOLID_ALPHA = 220;
-    private static final int THROUGH_ALPHA = 70;
-
     // Each outline sits this far inside its own border rather than exactly on it.
     //
-    // Two adjacent regions share a border, and drawn on the line itself their outlines would land
-    // in the same place and blend into one muddy colour - precisely where two colours matter most,
-    // since the two halves of a freshly split region are always adjacent. Nudged inward they end
-    // up a sixth of a block apart and read as two outlines. The offset is far too small to
-    // misreport where the border actually is.
+    // Two adjacent regions share a border, and drawn on the line itself their curtains would land
+    // in the same plane and z-fight - precisely where two colours matter most, since the two
+    // halves of a freshly split region are always adjacent.
     private static final float INSET = 0.08F;
 
-    // A see-through twin of RenderType.lines(). Depth test off and depth write off, so it draws
-    // over terrain instead of being hidden by it.
+    // Depth-tested, so terrain hides it: the stretch of boundary that runs underground stays
+    // underground, and an obstacle in front of it occludes it like anything else.
     //
-    // Needed because the one place you most need to see the far side of a region is from inside
-    // it, where every bit of it is behind a wall. Drawn faintly underneath the depth-tested pass,
-    // which gives the usual x-ray outline: solid where visible, a ghost where occluded, and the
-    // difference between the two is what tells you which side of the border you are on.
-    private static final RenderType SEE_THROUGH_LINES = RenderType.create(
-            ChunkConnector.MODID + "_region_lines_see_through",
-            DefaultVertexFormat.POSITION_COLOR_NORMAL,
-            VertexFormat.Mode.LINES,
+    // Depth WRITE is off, which is what lets the far side of a region blend through the near side
+    // instead of the first curtain drawn hiding every one behind it. No culling, because a
+    // boundary is looked at from both sides.
+    private static final RenderType REGION_SURFACE = RenderType.create(
+            ChunkConnector.MODID + "_region_surface",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS,
             1536,
+            false,
+            true,
             RenderType.CompositeState.builder()
-                    .setShaderState(RenderStateShard.RENDERTYPE_LINES_SHADER)
-                    .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.empty()))
-                    .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
+                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-                    .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
+                    .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                     .setCullState(RenderStateShard.NO_CULL)
-                    .setDepthTestState(RenderStateShard.NO_DEPTH_TEST)
+                    .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
                     .createCompositeState(false));
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         // AFTER_PARTICLES rather than one of the block stages: it is the stage documented for
-        // effects like this, and it runs inside the fabulous-graphics target that the lines render
-        // type outputs to.
+        // effects like this, and it runs inside the fabulous-graphics target that this render type
+        // outputs to.
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
@@ -101,19 +109,12 @@ public final class RegionHighlightRenderer {
 
         Minecraft minecraft = Minecraft.getInstance();
         Player player = minecraft.player;
-        if (player == null || minecraft.level == null || !holdingLinker(player)) {
+        ClientLevel level = minecraft.level;
+        if (player == null || level == null || !holdingLinker(player)) {
             return;
         }
 
         Vec3 camera = event.getCamera().getPosition();
-        int bandBottom = Math.max(minecraft.level.getMinBuildHeight(),
-                (int) Math.floor(camera.y) - BAND_BELOW);
-        int bandTop = Math.min(minecraft.level.getMaxBuildHeight(),
-                (int) Math.floor(camera.y) + BAND_ABOVE);
-        if (bandTop <= bandBottom) {
-            return;
-        }
-
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
         // Everything below is in world coordinates; the pose arrives camera-relative.
@@ -121,15 +122,46 @@ public final class RegionHighlightRenderer {
         Matrix4f pose = poseStack.last().pose();
 
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+        VertexConsumer consumer = buffers.getBuffer(REGION_SURFACE);
 
-        // The faint pass first, so where both are drawn the solid line is the one on top. Each is
-        // flushed on its own: a MultiBufferSource batches per render type and flushes in an order
-        // of its own choosing, which for two overlapping passes is not good enough.
-        emit(pose, buffers.getBuffer(SEE_THROUGH_LINES), camera, bandBottom, bandTop, THROUGH_ALPHA);
-        buffers.endBatch(SEE_THROUGH_LINES);
-        emit(pose, buffers.getBuffer(RenderType.lines()), camera, bandBottom, bandTop, SOLID_ALPHA);
-        buffers.endBatch(RenderType.lines());
+        float bottom = level.getMinBuildHeight();
+        float top = level.getMaxBuildHeight();
+        float seconds = System.nanoTime() / 1_000_000_000.0F;
 
+        for (ClientRegionCache.Entry region : ClientRegionCache.regions()) {
+            int rgb = region.colour();
+            for (ChunkPos chunk : region.chunks()) {
+                if (tooFar(chunk, camera)) {
+                    continue;
+                }
+                int west = chunk.getMinBlockX();
+                int east = chunk.getMaxBlockX() + 1;
+                int north = chunk.getMinBlockZ();
+                int south = chunk.getMaxBlockZ() + 1;
+
+                // The inset always points away from the missing neighbour, which is inward. The
+                // sampled column is the one inside the region, so the ground band follows the
+                // terrain the region actually covers.
+                if (!region.contains(chunk.x - 1, chunk.z)) {
+                    side(pose, consumer, level, rgb, seconds, bottom, top,
+                            west + INSET, north, west + INSET, south, west, north, 0, 1);
+                }
+                if (!region.contains(chunk.x + 1, chunk.z)) {
+                    side(pose, consumer, level, rgb, seconds, bottom, top,
+                            east - INSET, north, east - INSET, south, east - 1, north, 0, 1);
+                }
+                if (!region.contains(chunk.x, chunk.z - 1)) {
+                    side(pose, consumer, level, rgb, seconds, bottom, top,
+                            west, north + INSET, east, north + INSET, west, north, 1, 0);
+                }
+                if (!region.contains(chunk.x, chunk.z + 1)) {
+                    side(pose, consumer, level, rgb, seconds, bottom, top,
+                            west, south - INSET, east, south - INSET, west, south - 1, 1, 0);
+                }
+            }
+        }
+
+        buffers.endBatch(REGION_SURFACE);
         poseStack.popPose();
     }
 
@@ -143,88 +175,74 @@ public final class RegionHighlightRenderer {
                 || player.getOffhandItem().getItem() instanceof ChunkLinkerItem;
     }
 
-    private static void emit(Matrix4f pose, VertexConsumer consumer, Vec3 camera,
-                             int bandBottom, int bandTop, int alpha) {
-        // Verticals are deduplicated, horizontals are not: a corner is an endpoint of two
-        // perimeter sides, and two blended lines in the same place would be visibly brighter than
-        // the rest of the outline. No horizontal side is ever emitted twice for one region.
-        Set<Long> verticals = new HashSet<>();
+    // One side of the perimeter: the full-height curtain, and the band where it meets the ground.
+    private static void side(Matrix4f pose, VertexConsumer consumer, ClientLevel level,
+                             int rgb, float seconds, float bottom, float top,
+                             float ax, float az, float bx, float bz,
+                             int sampleX, int sampleZ, int stepX, int stepZ) {
+        for (int step = 0; step < STEPS_PER_SIDE; step++) {
+            float from = step / (float) STEPS_PER_SIDE;
+            float to = (step + 1) / (float) STEPS_PER_SIDE;
 
-        for (ClientRegionCache.Entry region : ClientRegionCache.regions()) {
-            int colour = FastColor.ARGB32.color(alpha, region.colour());
-            verticals.clear();
+            float x1 = Mth.lerp(from, ax, bx);
+            float z1 = Mth.lerp(from, az, bz);
+            float x2 = Mth.lerp(to, ax, bx);
+            float z2 = Mth.lerp(to, az, bz);
 
-            for (ChunkPos chunk : region.chunks()) {
-                if (tooFar(chunk, camera)) {
-                    continue;
-                }
-                int west = chunk.getMinBlockX();
-                int east = chunk.getMaxBlockX() + 1;
-                int north = chunk.getMinBlockZ();
-                int south = chunk.getMaxBlockZ() + 1;
+            int alpha1 = curtainAlpha(from);
+            int alpha2 = curtainAlpha(to);
+            quad(pose, consumer, x1, z1, x2, z2, bottom, top, rgb, alpha1, alpha2);
 
-                // The inset always points away from the missing neighbour, which is inward.
-                if (!region.contains(chunk.x - 1, chunk.z)) {
-                    side(pose, consumer, colour, verticals, west, north, west, south, INSET, 0.0F, bandBottom, bandTop);
-                }
-                if (!region.contains(chunk.x + 1, chunk.z)) {
-                    side(pose, consumer, colour, verticals, east, north, east, south, -INSET, 0.0F, bandBottom, bandTop);
-                }
-                if (!region.contains(chunk.x, chunk.z - 1)) {
-                    side(pose, consumer, colour, verticals, west, north, east, north, 0.0F, INSET, bandBottom, bandTop);
-                }
-                if (!region.contains(chunk.x, chunk.z + 1)) {
-                    side(pose, consumer, colour, verticals, west, south, east, south, 0.0F, -INSET, bandBottom, bandTop);
-                }
-            }
+            groundBand(pose, consumer, level, rgb, seconds, x1, z1, x2, z2,
+                    sampleX + stepX * step, sampleZ + stepZ * step);
         }
     }
 
-    // One perimeter side: a rail along the top, one along the bottom, and a post at each end.
-    //
-    // Only the perpendicular axis is inset, so consecutive sides along a straight run still meet
-    // exactly and the run reads as one unbroken rail. A convex corner is left with a gap the size
-    // of the inset, which at a twelfth of a block is not something you can see.
-    private static void side(Matrix4f pose, VertexConsumer consumer, int colour, Set<Long> verticals,
-                             int x1, int z1, int x2, int z2, float insetX, float insetZ,
-                             int bottom, int top) {
-        float ax = x1 + insetX;
-        float az = z1 + insetZ;
-        float bx = x2 + insetX;
-        float bz = z2 + insetZ;
-
-        line(pose, consumer, colour, ax, bottom, az, bx, bottom, bz);
-        line(pose, consumer, colour, ax, top, az, bx, top, bz);
-        post(pose, consumer, colour, verticals, ax, az, bottom, top);
-        post(pose, consumer, colour, verticals, bx, bz, bottom, top);
+    // Solid at the ends, fading inward. The ends of a side are the chunk corners, and consecutive
+    // sides along a straight run share them, so a run of chunks reads as posts every sixteen
+    // blocks with glass between - without a single post being drawn as its own geometry.
+    private static int curtainAlpha(float alongSide) {
+        float blocksFromEnd = Math.min(alongSide, 1.0F - alongSide) * STEPS_PER_SIDE;
+        float toward = Mth.clamp(blocksFromEnd / GRADIENT_BLOCKS, 0.0F, 1.0F);
+        return Math.round(Mth.lerp(toward, CORNER_ALPHA, CURTAIN_ALPHA));
     }
 
-    private static void post(Matrix4f pose, VertexConsumer consumer, int colour, Set<Long> verticals,
-                             float x, float z, int bottom, int top) {
-        // Keyed on sixteenths of a block: posts that need deduplicating are the ones two sides
-        // computed to the same spot, so their coordinates are bit-identical and any fine enough
-        // quantisation separates them from everything else.
-        long key = ((long) Math.round(x * 16.0F) << 32) | (Math.round(z * 16.0F) & 0xFFFFFFFFL);
-        if (verticals.add(key)) {
-            line(pose, consumer, colour, x, bottom, z, x, top, z);
+    private static void groundBand(Matrix4f pose, VertexConsumer consumer, ClientLevel level,
+                                   int rgb, float seconds,
+                                   float x1, float z1, float x2, float z2, int sampleX, int sampleZ) {
+        // An unloaded chunk answers the heightmap query with the world bottom, which would lay the
+        // band along bedrock. Better to draw nothing there than something wrong.
+        if (!level.hasChunk(SectionPos.blockToSectionCoord(sampleX), SectionPos.blockToSectionCoord(sampleZ))) {
+            return;
         }
+        // MOTION_BLOCKING, not MOTION_BLOCKING_NO_LEAVES: the no-leaves map is LIVE_WORLD and is
+        // never sent to clients, so asking for it here would read an empty heightmap. This one
+        // rides the water surface and ignores grass and flowers, which is what a boundary wants.
+        float ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING, sampleX, sampleZ);
+
+        int alpha = shimmerAlpha(seconds, x1, z1);
+        quad(pose, consumer, x1, z1, x2, z2, ground, ground + GROUND_BAND_HEIGHT, rgb, alpha, alpha);
     }
 
-    // The lines shader expands each segment into a screen-space quad using the vertex normal as
-    // the direction of the segment, so the normal is the direction of the line rather than a
-    // surface normal. Both ends carry the same one.
-    private static void line(Matrix4f pose, VertexConsumer consumer, int colour,
-                             float x1, float y1, float z1, float x2, float y2, float z2) {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float dz = z2 - z1;
-        float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        float nx = dx / length;
-        float ny = dy / length;
-        float nz = dz / length;
+    // Phase from world position rather than from the step index, so the wave runs along the whole
+    // boundary as one and does not reset at every chunk.
+    private static int shimmerAlpha(float seconds, float x, float z) {
+        float along = (x + z) / SHIMMER_WAVELENGTH;
+        float wave = 0.5F + 0.5F * Mth.sin(along - seconds * SHIMMER_SPEED);
+        return Math.round(Mth.lerp(wave, GROUND_ALPHA_MIN, GROUND_ALPHA_MAX));
+    }
 
-        consumer.addVertex(pose, x1, y1, z1).setColor(colour).setNormal(nx, ny, nz);
-        consumer.addVertex(pose, x2, y2, z2).setColor(colour).setNormal(nx, ny, nz);
+    private static void quad(Matrix4f pose, VertexConsumer consumer,
+                             float x1, float z1, float x2, float z2,
+                             float bottom, float top, int rgb, int alphaStart, int alphaEnd) {
+        int red = (rgb >> 16) & 0xFF;
+        int green = (rgb >> 8) & 0xFF;
+        int blue = rgb & 0xFF;
+
+        consumer.addVertex(pose, x1, bottom, z1).setColor(red, green, blue, alphaStart);
+        consumer.addVertex(pose, x2, bottom, z2).setColor(red, green, blue, alphaEnd);
+        consumer.addVertex(pose, x2, top, z2).setColor(red, green, blue, alphaEnd);
+        consumer.addVertex(pose, x1, top, z1).setColor(red, green, blue, alphaStart);
     }
 
     private static boolean tooFar(ChunkPos chunk, Vec3 camera) {

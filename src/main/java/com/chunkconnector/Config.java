@@ -45,6 +45,18 @@ public class Config {
             // nothing re-reads until the world is reloaded.
             .defineEnum("accessMode", AccessMode.OWNER);
 
+    // The master switch, for taking the mod out of the picture without taking the regions with it.
+    //
+    // Turning this off stops regions being held up and nothing else: every region stays stored,
+    // stays drawn, and stays editable, so turning it back on resumes exactly where it left off.
+    // That is the point - the use for this is answering "is Chunk Connector doing this?" on a
+    // server, and an answer that costs the players their regions is not one anyone will use.
+    public static final ModConfigSpec.BooleanValue REGIONS_ENABLED = BUILDER
+            .comment("Whether linked regions are actually held loaded.",
+                    "Turning this off keeps every region exactly as it is; they simply stop being",
+                    "loaded until it is turned back on.")
+            .define("regionsEnabled", true);
+
     // A cap is necessary rather than merely tidy: every chunk in an active region is a chunk being
     // kept loaded, and nothing stops a player chaining adjacent chunks across the world. Contiguity
     // bounds the SHAPE but not the size.

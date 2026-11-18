@@ -132,6 +132,18 @@ public class RegionActivator {
     public void tick(ServerLevel level) {
         RegionStore store = RegionStore.get(level);
         Map<UUID, Held> levelStates = statesFor(level);
+
+        // Switched off: let go of everything and stop. releaseAll reads each region's recorded
+        // state to know which distance to release, so it has to run while that state is still
+        // here - and it clears up after itself, which makes every later tick a cheap no-op until
+        // the switch goes back.
+        if (!Config.REGIONS_ENABLED.get()) {
+            if (!levelStates.isEmpty()) {
+                releaseAll(level);
+            }
+            return;
+        }
+
         int margin = playerReach(level) + Config.PRELOAD_MARGIN.get();
 
         for (ChunkRegion region : store.regions()) {
