@@ -79,9 +79,17 @@ public final class RegionHighlightRenderer {
     // where there is something to collide with - which is rare.
     private static final float INSET = 0.08F;
 
-    // How thick the boundary is. Wide enough that neither face is coplanar with the block faces
-    // on the chunk line, narrow enough to still read as a line on the ground.
-    private static final float BORDER_WIDTH = 0.3F;
+    // One Minecraft pixel thick, half either side of the chunk line. The previous 0.3 was a guess
+    // made when the only requirement was "not coplanar with the blocks"; a pixel is the unit the
+    // rest of the game is built in, and the corner square it produces is exactly one pixel too,
+    // since the overrun is derived from this.
+    //
+    // A thirty-secondth of a block of separation is thin enough to be worth saying why it holds:
+    // depth precision falls off with the square of distance, and at the eighty blocks of a
+    // render distance of five it is around a hundredth of a block - a few times finer than this
+    // gap. VIEW_OFFSET_Z_LAYERING on the render type covers the rest by biasing the whole surface
+    // toward the camera, which is the same thing vanilla does for its own coplanar overlays.
+    private static final float BORDER_WIDTH = 1.0F / 16.0F;
 
     // Depth-tested, so terrain hides it. Depth WRITE is off, which is what lets the far side of a
     // region blend through the near side. No culling, because a boundary is looked at from both
@@ -97,6 +105,10 @@ public final class RegionHighlightRenderer {
                     .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
+                    // Biased toward the camera, the way vanilla's own coplanar overlays are. The
+                    // boundary is a pixel thick and runs alongside block faces, so at distance it
+                    // would otherwise be within a depth buffer step of them.
+                    .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                     .setCullState(RenderStateShard.NO_CULL)
                     .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
