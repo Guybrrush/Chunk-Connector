@@ -1,5 +1,5 @@
 {
-  "item.chunkconnector.chunk_linker": "Chunk Linker",
+  "item.chunkconnector.chunk_linker": "Chunk Connector",
 
   "tooltip.chunkconnector.chunk_linker.use": "Right-click a block to link its chunk",
   "tooltip.chunkconnector.chunk_linker.remove": "Left-click to unlink it",

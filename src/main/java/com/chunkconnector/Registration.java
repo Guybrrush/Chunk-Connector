@@ -1,7 +1,12 @@
 package com.chunkconnector;
 
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -12,8 +17,35 @@ import com.chunkconnector.item.ChunkLinkerItem;
 public class Registration {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ChunkConnector.MODID);
 
+    // Three times the usual arm's length while the Connector is held.
+    //
+    // Marking out a region is a job done at the scale of chunks, not of blocks, and normal reach
+    // is 4.5 - barely a quarter of a chunk. On flat ground that means walking onto nearly every
+    // chunk you want to mark and finding a block close enough to click, which is most of the
+    // effort of using the thing.
+    //
+    // ADD_MULTIPLIED_TOTAL rather than a flat addition, so this is literally a tripling of
+    // whatever the player's reach happens to be rather than a number that silently stops meaning
+    // "triple" the moment anything else touches the attribute. The attribute is capped at 64, so
+    // there is no danger of clamping here.
+    //
+    // This one modifier is enough for all three paths that matter, because each reads the same
+    // attribute: the client's crosshair ray trace (GameRenderer.pick), the server's check on
+    // right-click (ServerGamePacketListenerImpl) and its check on left-click
+    // (ServerPlayerGameMode, which runs the break path that unlinking rides on). The attribute is
+    // syncable, so the client agrees with the server about where the crosshair can land.
+    private static final ItemAttributeModifiers REACH = ItemAttributeModifiers.builder()
+            .add(Attributes.BLOCK_INTERACTION_RANGE,
+                    new AttributeModifier(
+                            ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "chunk_linker_reach"),
+                            2.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
+                    // Both hands: the outline renderer and the crosshair readout already treat
+                    // the item as active in either, so reach should not disagree with them.
+                    EquipmentSlotGroup.HAND)
+            .build();
+
     public static final DeferredHolder<Item, Item> CHUNK_LINKER = ITEMS.register("chunk_linker",
-            () -> new ChunkLinkerItem(new Item.Properties().stacksTo(1)));
+            () -> new ChunkLinkerItem(new Item.Properties().stacksTo(1).attributes(REACH)));
 
     public static void register(IEventBus modEventBus) {
         ITEMS.register(modEventBus);
