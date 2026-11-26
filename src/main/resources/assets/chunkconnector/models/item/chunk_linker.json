@@ -1,5 +1,5 @@
 {
-  "__comment": "No parent on purpose. Anything descending from builtin/generated is handed to ItemModelGenerator, which discards the elements below and rebuilds the item as a slab from z=7.5 to z=8.5 plus a wall element around every edge of the sprite's alpha. Those walls fight the artwork: the sheet is drawn tilted away to the right, and an extruded rim reads as thickness on the opposite side. So the model states its own geometry - one quad, no depth - and carries the display transforms the parent used to supply.",
+  "__comment": "No parent on purpose. Anything descending from builtin/generated is handed to ItemModelGenerator, which discards the elements below and rebuilds the item as a slab from z=7.5 to z=8.5 plus a wall element around every edge of the sprite's alpha. Those walls fight the artwork: the sheet is drawn tilted away to the right, and an extruded rim reads as thickness on the opposite side. So the model states its own geometry - one quad, no depth - and carries the display transforms the parent used to supply. The first-person yaw is 0 deliberately: applyItemArmTransform is translate-only and the view-sway rotations are zero at rest, so at yaw 0 the quad is parallel to the image plane, where it projects as a uniformly scaled copy and cannot keystone. Any yaw at all shears artwork that is already drawn in perspective. The y of 3.5 rests the sheet on the bottom edge rather than floating: at 0.65 depth under the hand's fixed 70 degree FOV the screen half-height is 0.4547, which the lowest painted row of the sprite reaches at y = 4.15, and the remaining 0.65 covers the pitch lag that renderHandsWithItems feeds back while the camera turns.",
   "gui_light": "front",
   "textures": {
     "layer0": "chunkconnector:item/chunk_linker",
@@ -17,13 +17,13 @@
   ],
   "display": {
     "firstperson_righthand": {
-      "rotation": [ 0, -90, 0 ],
-      "translation": [ 1.13, 5.0, 1.13 ],
+      "rotation": [ 0, 0, 0 ],
+      "translation": [ 2.0, 3.5, 1.13 ],
       "scale": [ 0.46, 0.46, 0.46 ]
     },
     "firstperson_lefthand": {
-      "rotation": [ 0, 90, 0 ],
-      "translation": [ 1.13, 5.0, 1.13 ],
+      "rotation": [ 0, 0, 0 ],
+      "translation": [ 2.0, 3.5, 1.13 ],
       "scale": [ 0.46, 0.46, 0.46 ]
     },
     "thirdperson_righthand": {
