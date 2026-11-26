@@ -1,8 +1,20 @@
 {
-  "parent": "minecraft:item/generated",
+  "__comment": "No parent on purpose. Anything descending from builtin/generated is handed to ItemModelGenerator, which discards the elements below and rebuilds the item as a slab from z=7.5 to z=8.5 plus a wall element around every edge of the sprite's alpha. Those walls fight the artwork: the sheet is drawn tilted away to the right, and an extruded rim reads as thickness on the opposite side. So the model states its own geometry - one quad, no depth - and carries the display transforms the parent used to supply.",
+  "gui_light": "front",
   "textures": {
-    "layer0": "chunkconnector:item/chunk_linker"
+    "layer0": "chunkconnector:item/chunk_linker",
+    "particle": "chunkconnector:item/chunk_linker"
   },
+  "elements": [
+    {
+      "from": [ 0, 0, 8 ],
+      "to": [ 16, 16, 8 ],
+      "faces": {
+        "south": { "uv": [ 0, 0, 16, 16 ], "texture": "#layer0" },
+        "north": { "uv": [ 16, 0, 0, 16 ], "texture": "#layer0" }
+      }
+    }
+  ],
   "display": {
     "firstperson_righthand": {
       "rotation": [ 0, -90, 10 ],
@@ -23,6 +35,20 @@
       "rotation": [ 0, 90, -25 ],
       "translation": [ 0, 3.5, 0.5 ],
       "scale": [ 0.7, 0.7, 0.7 ]
+    },
+    "ground": {
+      "rotation": [ 0, 0, 0 ],
+      "translation": [ 0, 2, 0 ],
+      "scale": [ 0.5, 0.5, 0.5 ]
+    },
+    "head": {
+      "rotation": [ 0, 180, 0 ],
+      "translation": [ 0, 13, 7 ],
+      "scale": [ 1, 1, 1 ]
+    },
+    "fixed": {
+      "rotation": [ 0, 180, 0 ],
+      "scale": [ 1, 1, 1 ]
     }
   }
 }
