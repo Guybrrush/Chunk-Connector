@@ -4,7 +4,6 @@ package com.chunkconnector.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.ChunkPos;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -145,7 +144,10 @@ public final class ChunkDebugOverlay {
 
     private static void cell(GuiGraphics graphics, ChunkDebugPayload grid,
                              int x, int y, int size, int chunkX, int chunkZ) {
-        ClientRegionCache.Entry region = ClientRegionCache.at(new ChunkPos(chunkX, chunkZ));
+        // By coordinate, not by ChunkPos: this runs once per cell per frame, and at radius 32 that
+        // is 4225 cells - so building a ChunkPos here just to unpack it again was a quarter of a
+        // million short-lived objects a second, for a lookup that needs no object at all.
+        ClientRegionCache.Entry region = ClientRegionCache.at(chunkX, chunkZ);
         // Region colours are drawn at full strength. They were dimmed back when the mark was a
         // bright full-width plus and the fill had to stay out of its way; the ring does that job
         // now, and dimming only cost hue discrimination - which is the one thing these colours

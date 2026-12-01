@@ -2,6 +2,7 @@ package com.chunkconnector.region;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +29,17 @@ public class ChunkRegion {
     private UUID owner;
     private final Set<ChunkPos> chunks = new HashSet<>();
 
+    // Cached bounding box for withinBoxOf, which is the single hottest thing in the mod: it runs
+    // once per region per player per tick, and recomputing it meant walking every chunk every
+    // time. The box only changes when membership does, so it is computed once and kept until it
+    // does. Lazily, because load() and create() populate `chunks` directly rather than through
+    // add() - starting invalid means there is no way to construct a region with a stale box.
+    private int minX;
+    private int maxX;
+    private int minZ;
+    private int maxZ;
+    private boolean boundsKnown;
+
     public ChunkRegion(UUID id, UUID owner) {
         this.id = id;
         this.owner = owner;
@@ -51,8 +63,18 @@ public class ChunkRegion {
         this.owner = owner;
     }
 
+    // A read-only VIEW, not a copy.
+    //
+    // Every caller iterates and reads; none mutates the region while walking it. A copy per call
+    // was real work in the tick loop - applyTickets, allPresent and anyPlayerNear all take this,
+    // and anyPlayerNear takes it for every player that passes the box test, every tick. Set.copyOf
+    // rehashes the whole set each time, so an active region with players near it was allocating
+    // and rehashing its full membership twenty times a second for nothing.
+    //
+    // If some future caller does mutate mid-iteration, this throws ConcurrentModificationException
+    // where the copy would quietly have worked on a stale snapshot. That is the better failure.
     public Set<ChunkPos> chunks() {
-        return Set.copyOf(chunks);
+        return Collections.unmodifiableSet(chunks);
     }
 
     public int size() {
@@ -65,10 +87,12 @@ public class ChunkRegion {
 
     public void add(ChunkPos pos) {
         chunks.add(pos);
+        boundsKnown = false;
     }
 
     public void remove(ChunkPos pos) {
         chunks.remove(pos);
+        boundsKnown = false;
     }
 
     public boolean isEmpty() {
@@ -77,6 +101,7 @@ public class ChunkRegion {
 
     public void addAll(ChunkRegion other) {
         chunks.addAll(other.chunks);
+        boundsKnown = false;
     }
 
     // Orthogonal neighbours only - see the class comment.
@@ -137,17 +162,37 @@ public class ChunkRegion {
     // Cheap rejection test for the proximity check, which runs every tick over every region. An
     // expanded bounding box can over-report for concave (L-shaped) regions, which is harmless: the
     // worst case is waking a region slightly early.
+    //
+    // The box is cached rather than recomputed per call - see the fields. The empty case is
+    // handled up front rather than left to the sentinel values, which would work by accident
+    // (MAX_VALUE - margin is never exceeded) but reads as if nobody had thought about it.
     public boolean withinBoxOf(int chunkX, int chunkZ, int margin) {
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
-        for (ChunkPos pos : chunks) {
-            minX = Math.min(minX, pos.x);
-            maxX = Math.max(maxX, pos.x);
-            minZ = Math.min(minZ, pos.z);
-            maxZ = Math.max(maxZ, pos.z);
+        if (chunks.isEmpty()) {
+            return false;
+        }
+        if (!boundsKnown) {
+            recomputeBounds();
         }
         return chunkX >= minX - margin && chunkX <= maxX + margin
                 && chunkZ >= minZ - margin && chunkZ <= maxZ + margin;
+    }
+
+    private void recomputeBounds() {
+        int lowX = Integer.MAX_VALUE;
+        int highX = Integer.MIN_VALUE;
+        int lowZ = Integer.MAX_VALUE;
+        int highZ = Integer.MIN_VALUE;
+        for (ChunkPos pos : chunks) {
+            lowX = Math.min(lowX, pos.x);
+            highX = Math.max(highX, pos.x);
+            lowZ = Math.min(lowZ, pos.z);
+            highZ = Math.max(highZ, pos.z);
+        }
+        minX = lowX;
+        maxX = highX;
+        minZ = lowZ;
+        maxZ = highZ;
+        boundsKnown = true;
     }
 
     public CompoundTag save() {

@@ -2,6 +2,7 @@ package com.chunkconnector.region;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,12 @@ public class RegionStore extends SavedData {
                 new SavedData.Factory<>(RegionStore::new, RegionStore::load), DATA_NAME);
     }
 
+    // A read-only VIEW, not a copy. RegionActivator walks this once per level per tick, so the
+    // copy was an allocation twenty times a second per dimension for a collection nobody mutates
+    // while reading. Both mutating callers - AdminService.delete and RegionEditor.unlink - do
+    // their removal outside any iteration of this.
     public Collection<ChunkRegion> regions() {
-        return List.copyOf(regions.values());
+        return Collections.unmodifiableCollection(regions.values());
     }
 
     @Nullable

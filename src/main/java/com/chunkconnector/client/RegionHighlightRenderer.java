@@ -224,7 +224,7 @@ public final class RegionHighlightRenderer {
     // Only the chunk across a shared border with ANOTHER region earns the nudge. An unlinked
     // neighbour has no curtain to collide with, so the pane sits exactly on the chunk line.
     private static float inset(ClientRegionCache.Entry region, int chunkX, int chunkZ) {
-        ClientRegionCache.Entry neighbour = ClientRegionCache.at(new ChunkPos(chunkX, chunkZ));
+        ClientRegionCache.Entry neighbour = ClientRegionCache.at(chunkX, chunkZ);
         return neighbour != null && !neighbour.id().equals(region.id()) ? INSET : 0.0F;
     }
 
