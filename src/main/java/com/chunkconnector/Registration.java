@@ -17,17 +17,22 @@ import com.chunkconnector.item.ChunkLinkerItem;
 public class Registration {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ChunkConnector.MODID);
 
-    // Three times the usual arm's length while the Connector is held.
+    // Four times the usual arm's length while the Connector is held.
     //
     // Marking out a region is a job done at the scale of chunks, not of blocks, and normal reach
     // is 4.5 - barely a quarter of a chunk. On flat ground that means walking onto nearly every
     // chunk you want to mark and finding a block close enough to click, which is most of the
     // effort of using the thing.
     //
-    // ADD_MULTIPLIED_TOTAL rather than a flat addition, so this is literally a tripling of
+    // 4x puts it at 18 blocks, and the number that matters is 16: standing on a chunk border, the
+    // far edge of the next chunk over is exactly 16 away. At 3x (13.5) it was not quite reachable,
+    // so marking a chunk still meant stepping into it. 18 clears a whole chunk's span with a
+    // little to spare, which is the difference between pointing at a region and walking it.
+    //
+    // ADD_MULTIPLIED_TOTAL rather than a flat addition, so this is literally a quadrupling of
     // whatever the player's reach happens to be rather than a number that silently stops meaning
-    // "triple" the moment anything else touches the attribute. The attribute is capped at 64, so
-    // there is no danger of clamping here.
+    // "four times" the moment anything else touches the attribute. The attribute is capped at 64,
+    // so there is no danger of clamping here.
     //
     // This one modifier is enough for all three paths that matter, because each reads the same
     // attribute: the client's crosshair ray trace (GameRenderer.pick), the server's check on
@@ -38,7 +43,7 @@ public class Registration {
             .add(Attributes.BLOCK_INTERACTION_RANGE,
                     new AttributeModifier(
                             ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "chunk_linker_reach"),
-                            2.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
+                            3.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
                     // Both hands: the outline renderer and the crosshair readout already treat
                     // the item as active in either, so reach should not disagree with them.
                     EquipmentSlotGroup.HAND)

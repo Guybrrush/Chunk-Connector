@@ -25,14 +25,15 @@ build running while you're standing at the near end.
 
 ## Using it
 
-Craft a **Chunk Connector** and hold it:
+Craft a **Chunk Connector** — a sheet of paper and a feather, in any arrangement — and hold it:
 
 - **Right-click** a block — links that chunk
 - **Left-click** a block — unlinks it
 
-While it's in your hand you reach three times as far as usual. Marking out a region is work done
-at the scale of chunks, and normal reach is barely a quarter of one — without the extra reach you
-end up walking onto almost every chunk you want to mark, hunting for a block close enough to hit.
+While it's in your hand you reach four times as far as usual — 18 blocks, which clears a whole
+chunk's span. Marking out a region is work done at the scale of chunks, and normal reach is barely
+a quarter of one — without the extra reach you end up walking onto almost every chunk you want to
+mark, hunting for a block close enough to hit.
 
 Chunks have to touch edge to edge. Touching two of your own regions joins them into one. Unlinking
 a chunk from the middle splits a region in two, and each half then runs on its own — so anything

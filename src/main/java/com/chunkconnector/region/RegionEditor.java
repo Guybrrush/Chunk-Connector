@@ -119,7 +119,14 @@ public class RegionEditor {
         } else if (foreignNeighbour) {
             inform(player, Component.literal("Not connected — neighbour is someone else's"));
         }
-        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.6F, 1.4F);
+        // The experience-orb pickup chime rather than a block sound. Linking does nothing TO the
+        // world - no block changes, nothing is placed - so a block sound would promise an effect
+        // that is not there. The pickup chime is the game's existing noise for "that has been
+        // recorded", which is exactly what a link is.
+        //
+        // One sound per click, including a merge. The action bar already says a merge happened, and
+        // a second noise layered on the same click would read as two separate events.
+        player.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
     }
 
     public static void unlink(ServerLevel level, ServerPlayer player, ChunkPos pos, RegionActivator activator) {
