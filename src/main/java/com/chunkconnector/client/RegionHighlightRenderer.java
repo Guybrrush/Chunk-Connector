@@ -499,39 +499,58 @@ public final class RegionHighlightRenderer {
                              float leftLow, float leftHigh, float rightLow, float rightHigh,
                              float hAlpha1, float hAlpha2, float groundLeft, float groundRight,
                              float bottom, boolean singleFace) {
-        float lit11 = lit(seconds, x1, z1, leftLow, groundLeft);
-        float lit21 = lit(seconds, x2, z2, rightLow, groundRight);
-        float lit22 = lit(seconds, x2, z2, rightHigh, groundRight);
-        float lit12 = lit(seconds, x1, z1, leftHigh, groundLeft);
+        // OPACITY SAYS WHERE THE BOUNDARY IS; BRIGHTNESS SAYS IT IS ALIVE. The shimmer belongs
+        // to the second of those and used to be applied to both, which is what let a neighbour
+        // through: in the shimmer's troughs the near face dropped from 92% to 62% opaque, and on
+        // a shared border the thing a sixteenth of a block behind it is another region's face at
+        // full strength. The far colour then leaked through along exactly the near wall's dim
+        // diagonals, which is why the streaks looked painted ON the near wall rather than behind
+        // it.
+        //
+        // So the falloff alone drives alpha - a steady, solid band - and the shimmer rides on top
+        // of it as light. The effect still moves; it just no longer opens holes while it does.
+        float fall11 = falloff(leftLow, groundLeft);
+        float fall21 = falloff(rightLow, groundRight);
+        float fall22 = falloff(rightHigh, groundRight);
+        float fall12 = falloff(leftHigh, groundLeft);
+
+        float lit11 = fall11 * shimmerLight(seconds, x1, z1, leftLow);
+        float lit21 = fall21 * shimmerLight(seconds, x2, z2, rightLow);
+        float lit22 = fall22 * shimmerLight(seconds, x2, z2, rightHigh);
+        float lit12 = fall12 * shimmerLight(seconds, x1, z1, leftHigh);
 
         // Each vertex fades against ITS OWN column's ground, which is what keeps the ceiling
         // following the terrain instead of stepping between quads.
         quad(pose, consumer,
                 x1, leftLow, z1, litColour(rgb, lit11),
-                alpha(hAlpha1, lit11, leftLow, groundLeft, bottom, singleFace),
+                alpha(hAlpha1, fall11, leftLow, groundLeft, bottom, singleFace),
                 x2, rightLow, z2, litColour(rgb, lit21),
-                alpha(hAlpha2, lit21, rightLow, groundRight, bottom, singleFace),
+                alpha(hAlpha2, fall21, rightLow, groundRight, bottom, singleFace),
                 x2, rightHigh, z2, litColour(rgb, lit22),
-                alpha(hAlpha2, lit22, rightHigh, groundRight, bottom, singleFace),
+                alpha(hAlpha2, fall22, rightHigh, groundRight, bottom, singleFace),
                 x1, leftHigh, z1, litColour(rgb, lit12),
-                alpha(hAlpha1, lit12, leftHigh, groundLeft, bottom, singleFace));
+                alpha(hAlpha1, fall12, leftHigh, groundLeft, bottom, singleFace));
     }
 
-    // How strongly the ground light reaches this point: the falloff with height, modulated by the
-    // shimmer travelling across the surface.
-    private static float lit(float seconds, float x, float z, float y, float ground) {
-        float falloff;
+    // How strongly the ground light reaches this height, before the shimmer. This alone drives
+    // opacity, so the lit band is a steady solid stretch rather than one that thins and thickens.
+    private static float falloff(float y, float ground) {
         if (y > ground + GLOW_RISE) {
             return 0.0F;
-        } else if (y <= ground) {
+        }
+        if (y <= ground) {
             // Full at the contact and below it, rather than zero, or the join would have a dark
             // line through it. Terrain occludes that stretch anyway.
-            falloff = 1.0F;
-        } else {
-            float above = (y - ground) / GLOW_RISE;
-            falloff = (1.0F - above) * (1.0F - above);
+            return 1.0F;
         }
-        return falloff * (SHIMMER_FLOOR + (1.0F - SHIMMER_FLOOR) * shimmer(seconds, x, z, y));
+        float above = (y - ground) / GLOW_RISE;
+        return (1.0F - above) * (1.0F - above);
+    }
+
+    // The travelling part, kept between SHIMMER_FLOOR and one so the boundary never goes out.
+    // Multiplied into the falloff for BRIGHTNESS only - see band().
+    private static float shimmerLight(float seconds, float x, float z, float y) {
+        return SHIMMER_FLOOR + (1.0F - SHIMMER_FLOOR) * shimmer(seconds, x, z, y);
     }
 
     // Two diagonal bands crossing at different angles and speeds, taking the brighter of the
