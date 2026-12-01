@@ -328,16 +328,41 @@ public final class RegionHighlightRenderer {
         // that line from a different ground. A vertex height averaged from the two columns it sits
         // between is shared exactly by the quads either side of it, so there is nothing to
         // disagree about.
+        // Ground is read from BOTH block columns the boundary runs between, and averaged.
+        //
+        // The wall sits on the chunk line, so the terrain under it is the terrain AT the line -
+        // which is between two columns, not in either of them. Reading only the column inside
+        // this region was fine while a wall belonged to one region, and stopped being fine when
+        // two regions began sharing one. Each sampled the column on its own side, so wherever the
+        // terrain steps at a chunk boundary the two halves of the same wall followed profiles a
+        // block apart, and one region's lit band pushed wedges through the other's.
+        //
+        // Averaging the pair makes both sides read the same number by construction: the region on
+        // the far side samples the same two columns in the other order. It is the same reasoning
+        // vertexGround already applies along the side, now applied across it.
         float[] columns = new float[STEPS_PER_SIDE + 2];
         boolean[] known = new boolean[STEPS_PER_SIDE + 2];
         for (int i = -1; i <= STEPS_PER_SIDE; i++) {
             int blockX = sampleX + stepX * i;
             int blockZ = sampleZ + stepZ * i;
-            if (level.hasChunk(SectionPos.blockToSectionCoord(blockX), SectionPos.blockToSectionCoord(blockZ))) {
-                // MOTION_BLOCKING, not MOTION_BLOCKING_NO_LEAVES: the no-leaves map is LIVE_WORLD
-                // and never reaches a client, so asking for it would read an empty heightmap. This
-                // one rides the water surface and ignores grass and flowers.
-                columns[i + 1] = level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+            // The column on the other side of the line. inwardSign points into this region, so
+            // stepping against it crosses the boundary.
+            int acrossX = blockX - inwardSign * perpX;
+            int acrossZ = blockZ - inwardSign * perpZ;
+
+            boolean hasNear = hasColumn(level, blockX, blockZ);
+            boolean hasAcross = hasColumn(level, acrossX, acrossZ);
+            if (hasNear && hasAcross) {
+                columns[i + 1] = (groundAt(level, blockX, blockZ)
+                        + groundAt(level, acrossX, acrossZ)) * 0.5F;
+                known[i + 1] = true;
+            } else if (hasNear) {
+                // One side unloaded, at the edge of render distance. The two regions disagree
+                // again here, but only where half the terrain is missing anyway.
+                columns[i + 1] = groundAt(level, blockX, blockZ);
+                known[i + 1] = true;
+            } else if (hasAcross) {
+                columns[i + 1] = groundAt(level, acrossX, acrossZ);
                 known[i + 1] = true;
             }
         }
@@ -397,6 +422,17 @@ public final class RegionHighlightRenderer {
     // The heights the curtain is cut at. Dense where something changes - the two fades and the
     // glow - and one long span everywhere else, so a 384-block curtain costs a handful of quads
     // rather than one per block.
+    private static boolean hasColumn(ClientLevel level, int blockX, int blockZ) {
+        return level.hasChunk(SectionPos.blockToSectionCoord(blockX), SectionPos.blockToSectionCoord(blockZ));
+    }
+
+    // MOTION_BLOCKING, not MOTION_BLOCKING_NO_LEAVES: the no-leaves map is LIVE_WORLD and never
+    // reaches a client, so asking for it would read an empty heightmap. This one rides the water
+    // surface and ignores grass and flowers.
+    private static float groundAt(ClientLevel level, int blockX, int blockZ) {
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+    }
+
     // The height a vertex sits at: the mean of the columns either side of it, so the two quads
     // that share the vertex read the same number. Falls back to whichever neighbour is known at
     // the ends of a side, where the other one is in a chunk that may not be loaded.
