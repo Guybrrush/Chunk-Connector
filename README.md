@@ -77,7 +77,9 @@ A healthy region is a patch of its own colour with a green dot in every chunk, r
 
 ## Settings
 
-Server-side, in `serverconfig/chunkconnector-server.toml`:
+Server-side, in `config/chunkconnector-server.toml` — next to the server jar on a dedicated
+server, or in `.minecraft/config/` in single player. NeoForge also reads a per-world override
+from the world's own `serverconfig/` folder, if you want one world to differ from the rest.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
