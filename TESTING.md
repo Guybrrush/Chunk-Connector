@@ -4,7 +4,14 @@ The mod's whole promise is invisible when it's working: nothing breaks. So the o
 is doing anything is to build something that breaks *without* it, and show that it doesn't *with*
 it. Two tests follow: one that reproduces the real failure, and one that measures.
 
-## The real one: a crane on a sequenced gearshift
+## The real one: a Create crane on a sequenced gearshift
+
+**This test needs Create. The mod does not.** Chunk Connector acts on Minecraft's own chunk
+loading, so it covers any machine that spans a chunk border, whatever built it. Create is used here
+only because it makes the failure quick to build and impossible to miss: a sequenced gearshift
+counts out instructions to an assembly that never performed them, and the result is visibly,
+permanently wrong. A vanilla redstone machine split across a border drifts out of step in exactly
+the same way, just less legibly.
 
 This is the failure the mod was written for, so it is the test that matters.
 
@@ -35,6 +42,9 @@ the item count in the barrel is a direct measure of how many ticks that machine 
 
 Both are started and stopped **together, by wireless redstone, from a point between them** — never
 by walking to each in turn, which would hand the second one however long the walk took.
+
+Everything in this one is vanilla except the wireless switch; Create's redstone link is one way to
+get one, and any mod's equivalent does the job.
 
 Link the two machines' chunks into one region with the Chunk Linker.
 

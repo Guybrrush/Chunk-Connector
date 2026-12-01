@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -54,6 +55,20 @@ public class RegionEditor {
             // which is exactly what a second player wondering about a shared build needs to hear.
             inform(player, Component.literal("Already linked")
                     .append(ownerSuffix(level, existing, player)));
+            return;
+        }
+
+        // The server-wide ceiling, checked before anything else about the shape of the edit. A link
+        // adds exactly one chunk to the total whatever else it does - create, extend, or merge
+        // several regions into one - so this is the whole test, and it is the same test for all
+        // three cases.
+        //
+        // Checked before the per-region cap deliberately: if the server is full then no edit of any
+        // shape will go through, and saying so is more use than a message about this one region.
+        int totalCap = Config.MAX_TOTAL_CHUNKS.get();
+        if (totalCap >= 0 && linkedChunks(level.getServer()) >= totalCap) {
+            refuse(player, Component.literal("The server is at its limit of " + totalCap
+                    + " linked chunks. Unlink something, or ask an operator to raise it."));
             return;
         }
 
@@ -159,6 +174,22 @@ public class RegionEditor {
             inform(player, Component.literal("Split into " + result.size() + " regions"));
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 0.5F, 1.0F);
+    }
+
+    // Every linked chunk on the server, counted fresh.
+    //
+    // Walked rather than kept in a counter. A link is a deliberate click, not something that
+    // happens on a tick, so the walk costs nothing anyone can measure - and a running total would
+    // be a second source of truth to keep correct through merges, splits, admin deletions and
+    // worlds being loaded, which is exactly the kind of bookkeeping that silently goes wrong.
+    private static int linkedChunks(MinecraftServer server) {
+        int total = 0;
+        for (ServerLevel level : server.getAllLevels()) {
+            for (ChunkRegion region : RegionStore.get(level).regions()) {
+                total += region.size();
+            }
+        }
+        return total;
     }
 
     private static Component ownerSuffix(ServerLevel level, ChunkRegion region, ServerPlayer viewer) {

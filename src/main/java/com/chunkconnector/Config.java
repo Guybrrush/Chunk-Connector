@@ -65,6 +65,32 @@ public class Config {
                     "A machine large enough to need more than this is probably better split up.")
             .defineInRange("maxRegionSize", 32, 1, 256);
 
+    // The other cap: on everything linked, rather than on any one region.
+    //
+    // maxRegionSize bounds what a single machine may claim. It says nothing at all about the total,
+    // and the total is the number a server operator actually has to live with - thirty players with
+    // a full 32 chunk region each is 960 chunks the server has promised to hold up. No per-region
+    // limit can express that, so this is a second, independent ceiling rather than a refinement of
+    // the first.
+    //
+    // Counted across every dimension, because the cost being bounded is the server's own: a chunk
+    // held in the Nether is as expensive as one held in the overworld.
+    //
+    // -1 (no limit) by default. The right number depends entirely on hardware and player count,
+    // and a default guess would be wrong for nearly everyone - too low and it refuses links on a
+    // machine that could easily afford them, too high and it is a limit in name only. Operators who
+    // need a ceiling know what theirs is.
+    //
+    // Lowering it never touches regions that already exist. A cap that deleted other people's work
+    // when an operator edited a config file would be a trap; this only refuses NEW links while the
+    // total is over, and the excess drains as players unlink things themselves.
+    public static final ModConfigSpec.IntValue MAX_TOTAL_CHUNKS = BUILDER
+            .comment("Maximum number of linked chunks on the whole server, counting every dimension.",
+                    "-1 for no limit.",
+                    "Lowering this does not remove existing regions; it only refuses new links",
+                    "while the total is over.")
+            .defineInRange("maxTotalChunks", -1, -1, Integer.MAX_VALUE);
+
     // How far beyond simulation distance a player must be before a region starts waking up.
     //
     // This margin is what makes the whole thing work, and it is not a performance tuning knob.

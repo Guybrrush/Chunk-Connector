@@ -47,8 +47,7 @@ and pointing at a linked chunk shows its size and owner under your crosshair:
 ```
 
 Every region gets its own colour, yours and other people's alike, so two that meet are told apart
-at a glance. Where they share a border the wall between them shows each side the colour of the
-region it is standing in. The rest of the rules are on the item's tooltip.
+at a glance.
 
 Linking claims nothing. It doesn't protect the chunks or stop anyone building there — for a shared
 build, one person links the whole thing and everyone else just builds.
@@ -88,12 +87,18 @@ from the world's own `serverconfig/` folder, if you want one world to differ fro
 | --- | --- | --- |
 | `accessMode` | `OWNER` | `EVERYONE`, `OWNER` (owner or an operator removes), or `OPS_ONLY` |
 | `maxRegionSize` | 32 | Most chunks allowed in one region |
+| `maxTotalChunks` | -1 | Most linked chunks on the whole server, across every dimension; `-1` for no limit |
 | `preloadMarginChunks` | 4 | How far out a region starts waking up, beyond your own loading range |
 
 `accessMode` can also be changed in game with `/ckc access`, without a restart.
+
 `preloadMarginChunks` isn't a performance setting — regions start waking *before* you're close
 enough to load them yourself, which is what lets the whole thing start on one tick. Inert chunks
-cost almost nothing, so err generous.
+cost almost nothing, so when in doubt set it higher rather than lower.
+
+`maxTotalChunks` is counted across every dimension, since what it bounds is the server's own
+loading cost rather than any one world's. Lowering it never touches regions that already exist; it
+only refuses new links while the total is over.
 
 ## Compatibility
 
@@ -104,23 +109,10 @@ with any machine that spans a chunk border rather than one particular mod's.
 Needs to be on the server. Clients need it too, for the outlines, the chunk map and the admin
 screen.
 
-### Create contraptions can turn invisible
-
-A contraption that kept moving while it was out of view is sometimes invisible when it comes back.
-It still works and still collides — only the rendering is missing. F3+A doesn't help; relogging
-next to it does, as does leaving and re-entering render distance.
-
-This is [an open bug in Create's render path](https://github.com/Creators-of-Create/Create/issues/10660),
-not something this mod does — it reproduces with Create on its own, with this mod uninstalled. Note
-that it needn't be far: render distance is a radius, so a machine sitting near the edge of view
-only takes a couple of steps to cross it.
-
 ## Implementation
 
-[`DEVELOPMENT.md`](DEVELOPMENT.md) covers how it works inside — the chunk ticket levels it's built
-on, why the handover is atomic, and the border a live region can't avoid leaving around itself.
-[`TESTING.md`](TESTING.md) is the procedure for checking it still does what it claims, since a mod
-whose whole job is that nothing breaks is otherwise invisible when it works.
+[`DEVELOPMENT.md`](DEVELOPMENT.md) covers how it works inside.
+[`TESTING.md`](TESTING.md) is the procedure for checking it does what it claims.
 
 Builds with `./gradlew build`. JDK 21.
 
