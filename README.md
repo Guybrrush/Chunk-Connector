@@ -45,7 +45,9 @@ and pointing at a linked chunk shows its size and owner under your crosshair:
 17/32 — Steve
 ```
 
-Other players' regions show up faded. The rest of the rules are on the item's tooltip.
+Every region gets its own colour, yours and other people's alike, so two that meet are told apart
+at a glance. Where they share a border the wall between them shows each side the colour of the
+region it is standing in. The rest of the rules are on the item's tooltip.
 
 Linking claims nothing. It doesn't protect the chunks or stop anyone building there — for a shared
 build, one person links the whole thing and everyone else just builds.

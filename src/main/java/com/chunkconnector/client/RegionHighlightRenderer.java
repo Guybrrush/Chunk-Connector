@@ -95,15 +95,21 @@ public final class RegionHighlightRenderer {
     // limit - it just stops being visible before it gets there, the way distance does it.
     private static final float VERTICAL_FADE = 64.0F;
 
-    // Nudged inward ONLY where the chunk across the border belongs to a different region.
+    // WHERE TWO REGIONS MEET, each draws only the face on its own side.
     //
-    // Two regions sharing a border would otherwise land their curtains in the same plane and
-    // z-fight. Applying it everywhere was the easy version and the wrong one: it lifted every
-    // pane off the chunk line, so perpendicular panes met a twelfth of a block apart and corners
-    // never closed. The border belongs exactly on the chunk boundary, and the nudge belongs only
-    // where there is something to collide with - which is rare.
-    private static final float INSET = 0.08F;
-
+    // A boundary is normally two faces straddling the chunk line, which is what gives it
+    // thickness. Both regions doing that along a shared edge put four parallel faces within a
+    // fifth of a block - two complete walls, layered, each showing its own colour on both of its
+    // sides. Nudging them apart (which is what this used to do) made it worse by making the
+    // doubling obvious rather than resolving it.
+    //
+    // Dropping the outward face of each is the whole fix. The two inward faces are already in
+    // exactly the right places - half a border either side of the line - so the shared edge
+    // becomes ONE wall of the usual thickness, carrying each region's colour on the side that
+    // faces into it. Standing in one region you see its colour; step across and the same wall is
+    // the neighbour's. No inset is needed, because there is nothing coplanar left to collide
+    // with, and the boundary stays exactly on the chunk line where it belongs.
+    //
     // One Minecraft pixel thick, half either side of the chunk line. The previous 0.3 was a guess
     // made when the only requirement was "not coplanar with the blocks"; a pixel is the unit the
     // rest of the game is built in, and the corner square it produces is exactly one pixel too,
@@ -190,28 +196,31 @@ public final class RegionHighlightRenderer {
                 // A side's end is only a corner when the perimeter actually turns there. Where the
                 // neighbour along the side carries the same facing, the two sides are collinear
                 // and simply merge - no post, no seam.
+                // The inward sign says which of the two faces looks into this region: positive on
+                // a chunk's low edges, negative on its high ones, since the perpendicular passed
+                // to side() always points along +x or +z.
                 if (!region.contains(cx - 1, cz)) {
-                    float in = inset(region, cx - 1, cz);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west + in, north, west + in, south, west, north, 0, 1, 1, 0,
+                            west, north, west, south, west, north, 0, 1, 1, 0,
+                            1, shared(region, cx - 1, cz),
                             !sameSide(region, cx, cz - 1, -1, 0), !sameSide(region, cx, cz + 1, -1, 0));
                 }
                 if (!region.contains(cx + 1, cz)) {
-                    float in = inset(region, cx + 1, cz);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            east - in, north, east - in, south, east - 1, north, 0, 1, 1, 0,
+                            east, north, east, south, east - 1, north, 0, 1, 1, 0,
+                            -1, shared(region, cx + 1, cz),
                             !sameSide(region, cx, cz - 1, 1, 0), !sameSide(region, cx, cz + 1, 1, 0));
                 }
                 if (!region.contains(cx, cz - 1)) {
-                    float in = inset(region, cx, cz - 1);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west, north + in, east, north + in, west, north, 1, 0, 0, 1,
+                            west, north, east, north, west, north, 1, 0, 0, 1,
+                            1, shared(region, cx, cz - 1),
                             !sameSide(region, cx - 1, cz, 0, -1), !sameSide(region, cx + 1, cz, 0, -1));
                 }
                 if (!region.contains(cx, cz + 1)) {
-                    float in = inset(region, cx, cz + 1);
                     side(pose, consumer, level, rgb, seconds, bottom, top,
-                            west, south - in, east, south - in, west, south - 1, 1, 0, 0, 1,
+                            west, south, east, south, west, south - 1, 1, 0, 0, 1,
+                            -1, shared(region, cx, cz + 1),
                             !sameSide(region, cx - 1, cz, 0, 1), !sameSide(region, cx + 1, cz, 0, 1));
                 }
             }
@@ -221,11 +230,16 @@ public final class RegionHighlightRenderer {
         poseStack.popPose();
     }
 
-    // Only the chunk across a shared border with ANOTHER region earns the nudge. An unlinked
-    // neighbour has no curtain to collide with, so the pane sits exactly on the chunk line.
-    private static float inset(ClientRegionCache.Entry region, int chunkX, int chunkZ) {
+    // Does the chunk across this border belong to a DIFFERENT region? Only then is there another
+    // curtain about to be drawn on the same line, and only then does this one drop its outward
+    // face. An unlinked neighbour has nothing there, so that side keeps its full thickness.
+    //
+    // Any other region counts, not just another player's: two of your own can end up adjacent
+    // when a merge is refused by the size cap, or when a removal splits one in two, and those
+    // produce the same doubled wall.
+    private static boolean shared(ClientRegionCache.Entry region, int chunkX, int chunkZ) {
         ClientRegionCache.Entry neighbour = ClientRegionCache.at(chunkX, chunkZ);
-        return neighbour != null && !neighbour.id().equals(region.id()) ? INSET : 0.0F;
+        return neighbour != null && !neighbour.id().equals(region.id());
     }
 
     // Does the neighbouring chunk carry a perimeter side facing the same way? If so the two are
@@ -251,7 +265,13 @@ public final class RegionHighlightRenderer {
                              float ax, float az, float bx, float bz,
                              int sampleX, int sampleZ, int stepX, int stepZ,
                              int perpX, int perpZ,
+                             int inwardSign, boolean sharedWithOtherRegion,
                              boolean startIsCorner, boolean endIsCorner) {
+        // Along a border shared with another region, only the face looking into this region is
+        // drawn - the neighbour draws the other one. See the comment on BORDER_WIDTH.
+        boolean drawNegative = !sharedWithOtherRegion || inwardSign < 0;
+        boolean drawPositive = !sharedWithOtherRegion || inwardSign > 0;
+
         // The boundary has thickness: two faces, half a border either side of the chunk line.
         //
         // Sitting a single face exactly ON the line put it coplanar with the block faces there,
@@ -336,14 +356,18 @@ public final class RegionHighlightRenderer {
                 if (leftHigh - leftLow < 0.01F && rightHigh - rightLow < 0.01F) {
                     continue;
                 }
-                band(pose, consumer, rgb, seconds,
-                        x1 - offsetX, z1 - offsetZ, x2 - offsetX, z2 - offsetZ,
-                        leftLow, leftHigh, rightLow, rightHigh,
-                        hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
-                band(pose, consumer, rgb, seconds,
-                        x1 + offsetX, z1 + offsetZ, x2 + offsetX, z2 + offsetZ,
-                        leftLow, leftHigh, rightLow, rightHigh,
-                        hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
+                if (drawNegative) {
+                    band(pose, consumer, rgb, seconds,
+                            x1 - offsetX, z1 - offsetZ, x2 - offsetX, z2 - offsetZ,
+                            leftLow, leftHigh, rightLow, rightHigh,
+                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
+                }
+                if (drawPositive) {
+                    band(pose, consumer, rgb, seconds,
+                            x1 + offsetX, z1 + offsetZ, x2 + offsetX, z2 + offsetZ,
+                            leftLow, leftHigh, rightLow, rightHigh,
+                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
+                }
             }
         }
     }

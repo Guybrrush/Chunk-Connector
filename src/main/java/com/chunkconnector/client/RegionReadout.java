@@ -51,8 +51,11 @@ public final class RegionReadout {
 
         // The owner is always named, including your own regions. Leaving it off yours would make
         // the line mean two different things depending on who linked the chunk, and on a
-        // single-player world it would never appear at all. Whether it is yours is already said by
-        // the colour, which is saturated for your own and muted for everyone else's.
+        // single-player world it would never appear at all.
+        //
+        // It is also the only thing that says whose a region is, now that every region is drawn at
+        // full strength. That is the right division: hue is spent entirely on telling regions
+        // apart, which is what it is good at, and ownership is said in words, which hue is bad at.
         String text = region.chunks().size() + "/" + ClientRegionCache.maxRegionSize()
                 + " — " + region.ownerName();
 

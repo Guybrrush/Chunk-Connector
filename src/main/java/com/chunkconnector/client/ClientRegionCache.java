@@ -56,7 +56,7 @@ public final class ClientRegionCache {
                 members.add(packed);
             }
             Entry entry = new Entry(raw.id(), raw.ownerName(), raw.ownedByViewer(), chunks, members,
-                    colourFor(raw.id(), raw.ownedByViewer()));
+                    colourFor(raw.id()));
             REGIONS.add(entry);
             for (long packed : raw.chunks()) {
                 BY_CHUNK.put(packed, entry);
@@ -98,11 +98,18 @@ public final class ClientRegionCache {
     // region that splits becomes two colours, which is how a player finds out that a machine
     // spanning the split just stopped being coherent.
     //
-    // Other players' regions are deliberately desaturated. They are context, not something you can
-    // act on - only your own regions connect to what you place.
-    private static int colourFor(UUID id, boolean mine) {
+    // EVERY region is drawn at full strength, including other people's. They used to be
+    // desaturated on the grounds that they are context rather than something you can act on, and
+    // on a shared server that reasoning fails twice. A washed-out region reads as disabled rather
+    // than as somebody else's - the one thing a boundary must never say by accident. And it is
+    // worst exactly where it matters most: when two regions meet, telling them apart is the whole
+    // job, and draining one of colour is the opposite of helping.
+    //
+    // Ownership is said in words, by the readout under the crosshair, where it does not have to
+    // compete with hue for the same channel.
+    private static int colourFor(UUID id) {
         float hue = ((id.hashCode() & 0x7FFFFFFF) % 360) / 360.0F;
-        return mine ? Mth.hsvToRgb(hue, 0.85F, 1.0F) : Mth.hsvToRgb(hue, 0.2F, 0.65F);
+        return Mth.hsvToRgb(hue, 0.85F, 1.0F);
     }
 
     private ClientRegionCache() {
