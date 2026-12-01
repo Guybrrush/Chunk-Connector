@@ -91,9 +91,23 @@ public final class RegionHighlightRenderer {
     private static final int GLOW_STEPS = 7;
     private static final int STATION_COUNT = GLOW_STEPS + 5;
 
-    // Top and bottom fade out over this rather than stopping dead. The curtain still has no real
-    // limit - it just stops being visible before it gets there, the way distance does it.
+    // The bottom fades out over this rather than stopping dead.
     private static final float VERTICAL_FADE = 64.0F;
+
+    // HOW FAR ABOVE THE GROUND THE CURTAIN REACHES, and how much of that is spent fading out.
+    //
+    // It used to run the full world column, which meant a 256-block band at full strength: stand
+    // anywhere near a boundary and it filled the view from the ground to the top of the sky. That
+    // is survivable for one wall and ruinous for several, because translucency compounds - at
+    // CURTAIN_ALPHA, four overlapping panes already cover 68% of what is behind them and six
+    // cover 82%. Which face is drawn cannot fix that; only how much screen each one takes.
+    //
+    // Tying the ceiling to the terrain rather than to the world costs nothing worth having. A
+    // boundary two hundred blocks up is marking chunks nobody is standing in, and the curtain
+    // already follows the ground at its base, so following it at the top as well is the same
+    // idea applied twice.
+    private static final float CURTAIN_RISE = 24.0F;
+    private static final float CURTAIN_TOP_FADE = 8.0F;
 
     // WHERE TWO REGIONS MEET, each draws only the face on its own side.
     //
@@ -364,13 +378,13 @@ public final class RegionHighlightRenderer {
                     band(pose, consumer, rgb, seconds,
                             x1 - offsetX, z1 - offsetZ, x2 - offsetX, z2 - offsetZ,
                             leftLow, leftHigh, rightLow, rightHigh,
-                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top, singleFace);
+                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, singleFace);
                 }
                 if (drawPositive) {
                     band(pose, consumer, rgb, seconds,
                             x1 + offsetX, z1 + offsetZ, x2 + offsetX, z2 + offsetZ,
                             leftLow, leftHigh, rightLow, rightHigh,
-                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top, singleFace);
+                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, singleFace);
                 }
             }
         }
@@ -406,8 +420,11 @@ public final class RegionHighlightRenderer {
         for (int i = 0; i <= GLOW_STEPS; i++) {
             out[n++] = ground - 1.0F + (GLOW_RISE + 1.0F) * i / GLOW_STEPS;
         }
-        out[n++] = top - VERTICAL_FADE;
-        out[n] = top;
+        // The ceiling belongs to the COLUMN, not the world, so it rises and falls with the ground
+        // the same way the glow at the base does. The running maximum below keeps the stations
+        // ordered if terrain ever puts one past another.
+        out[n++] = ground + CURTAIN_RISE - CURTAIN_TOP_FADE;
+        out[n] = ground + CURTAIN_RISE;
 
         float running = bottom;
         for (int i = 0; i < out.length; i++) {
@@ -441,21 +458,23 @@ public final class RegionHighlightRenderer {
                              float x1, float z1, float x2, float z2,
                              float leftLow, float leftHigh, float rightLow, float rightHigh,
                              float hAlpha1, float hAlpha2, float groundLeft, float groundRight,
-                             float bottom, float top, boolean singleFace) {
+                             float bottom, boolean singleFace) {
         float lit11 = lit(seconds, x1, z1, leftLow, groundLeft);
         float lit21 = lit(seconds, x2, z2, rightLow, groundRight);
         float lit22 = lit(seconds, x2, z2, rightHigh, groundRight);
         float lit12 = lit(seconds, x1, z1, leftHigh, groundLeft);
 
+        // Each vertex fades against ITS OWN column's ground, which is what keeps the ceiling
+        // following the terrain instead of stepping between quads.
         quad(pose, consumer,
                 x1, leftLow, z1, litColour(rgb, lit11),
-                alpha(hAlpha1, lit11, leftLow, bottom, top, singleFace),
+                alpha(hAlpha1, lit11, leftLow, groundLeft, bottom, singleFace),
                 x2, rightLow, z2, litColour(rgb, lit21),
-                alpha(hAlpha2, lit21, rightLow, bottom, top, singleFace),
+                alpha(hAlpha2, lit21, rightLow, groundRight, bottom, singleFace),
                 x2, rightHigh, z2, litColour(rgb, lit22),
-                alpha(hAlpha2, lit22, rightHigh, bottom, top, singleFace),
+                alpha(hAlpha2, lit22, rightHigh, groundRight, bottom, singleFace),
                 x1, leftHigh, z1, litColour(rgb, lit12),
-                alpha(hAlpha1, lit12, leftHigh, bottom, top, singleFace));
+                alpha(hAlpha1, lit12, leftHigh, groundLeft, bottom, singleFace));
     }
 
     // How strongly the ground light reaches this point: the falloff with height, modulated by the
@@ -510,11 +529,11 @@ public final class RegionHighlightRenderer {
     // pane at a quarter opacity has to end up brighter where the light hits it, not a quarter of
     // brighter. The vertical fade then scales the result, so the top and bottom still go out
     // whatever else is happening at that height.
-    private static int alpha(float horizontal, float lit, float y, float bottom, float top,
+    private static int alpha(float horizontal, float lit, float y, float ground, float bottom,
                              boolean singleFace) {
         float fade = Math.min(
                 Mth.clamp((y - bottom) / VERTICAL_FADE, 0.0F, 1.0F),
-                Mth.clamp((top - y) / VERTICAL_FADE, 0.0F, 1.0F));
+                Mth.clamp((ground + CURTAIN_RISE - y) / CURTAIN_TOP_FADE, 0.0F, 1.0F));
         int combined = Mth.clamp(Math.round(Mth.lerp(lit, horizontal, GLOW_ALPHA) * fade), 0, 255);
         return singleFace ? combined : perFace(combined);
     }
