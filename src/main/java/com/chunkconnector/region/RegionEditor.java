@@ -58,17 +58,18 @@ public class RegionEditor {
             return;
         }
 
-        // The server-wide ceiling, checked before anything else about the shape of the edit. A link
-        // adds exactly one chunk to the total whatever else it does - create, extend, or merge
-        // several regions into one - so this is the whole test, and it is the same test for all
-        // three cases.
+        // The player's own ceiling, checked before anything else about the shape of the edit. A
+        // link adds exactly one chunk to their total whatever else it does - create a region,
+        // extend one, or merge several of theirs into one - so this is the whole test, and it is
+        // the same test for all three cases.
         //
-        // Checked before the per-region cap deliberately: if the server is full then no edit of any
-        // shape will go through, and saying so is more use than a message about this one region.
-        int totalCap = Config.MAX_TOTAL_CHUNKS.get();
-        if (totalCap >= 0 && linkedChunks(level.getServer()) >= totalCap) {
-            refuse(player, Component.literal("The server is at its limit of " + totalCap
-                    + " linked chunks. Unlink something, or ask an operator to raise it."));
+        // Checked before the per-region cap deliberately: if the player has no allowance left then
+        // no edit of any shape will go through, and saying so is more use than a message about the
+        // size of this one region.
+        int ownCap = Config.MAX_CHUNKS_PER_PLAYER.get();
+        if (ownCap >= 0 && linkedChunksOf(level.getServer(), player.getUUID()) >= ownCap) {
+            refuse(player, Component.literal("You have your limit of " + ownCap
+                    + " linked chunks. Unlink one to make room."));
             return;
         }
 
@@ -176,17 +177,20 @@ public class RegionEditor {
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 0.5F, 1.0F);
     }
 
-    // Every linked chunk on the server, counted fresh.
+    // Everything one player has linked, counted fresh, across every dimension.
     //
     // Walked rather than kept in a counter. A link is a deliberate click, not something that
-    // happens on a tick, so the walk costs nothing anyone can measure - and a running total would
-    // be a second source of truth to keep correct through merges, splits, admin deletions and
-    // worlds being loaded, which is exactly the kind of bookkeeping that silently goes wrong.
-    private static int linkedChunks(MinecraftServer server) {
+    // happens on a tick, so the walk costs nothing anyone can measure - and a running total per
+    // player would be a second source of truth to keep correct through merges, splits, admin
+    // deletions and worlds being loaded, which is exactly the kind of bookkeeping that silently
+    // goes wrong.
+    private static int linkedChunksOf(MinecraftServer server, UUID owner) {
         int total = 0;
         for (ServerLevel level : server.getAllLevels()) {
             for (ChunkRegion region : RegionStore.get(level).regions()) {
-                total += region.size();
+                if (region.owner().equals(owner)) {
+                    total += region.size();
+                }
             }
         }
         return total;

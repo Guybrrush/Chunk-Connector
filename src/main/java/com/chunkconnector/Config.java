@@ -65,31 +65,41 @@ public class Config {
                     "A machine large enough to need more than this is probably better split up.")
             .defineInRange("maxRegionSize", 32, 1, 256);
 
-    // The other cap: on everything linked, rather than on any one region.
+    // The other cap: on everything one player has linked, rather than on any one of their regions.
     //
-    // maxRegionSize bounds what a single machine may claim. It says nothing at all about the total,
-    // and the total is the number a server operator actually has to live with - thirty players with
-    // a full 32 chunk region each is 960 chunks the server has promised to hold up. No per-region
-    // limit can express that, so this is a second, independent ceiling rather than a refinement of
-    // the first.
+    // maxRegionSize bounds a machine. This bounds a player, and the two answer different questions:
+    // a 32 chunk ceiling per region does not stop someone linking twenty regions of thirty-two.
+    // Nothing about the shape of an edit can express "you have had your share", so this is a
+    // second, independent ceiling rather than a refinement of the first.
     //
-    // Counted across every dimension, because the cost being bounded is the server's own: a chunk
-    // held in the Nether is as expensive as one held in the overworld.
+    // Per player and not per server deliberately. A server-wide total is the fairer-sounding
+    // number and the worse one to live with: it is first-come-first-served, so the first player to
+    // link a large build spends everyone else's allowance, and the only way to free any is to ask
+    // them to give it up. A per-player cap is the same protection with the cost landing on whoever
+    // incurred it.
+    //
+    // Counted across every dimension, because what it limits is one player's total footprint, and
+    // a chunk held in the Nether is as expensive as one held in the overworld.
     //
     // -1 (no limit) by default. The right number depends entirely on hardware and player count,
     // and a default guess would be wrong for nearly everyone - too low and it refuses links on a
     // machine that could easily afford them, too high and it is a limit in name only. Operators who
     // need a ceiling know what theirs is.
     //
-    // Lowering it never touches regions that already exist. A cap that deleted other people's work
-    // when an operator edited a config file would be a trap; this only refuses NEW links while the
-    // total is over, and the excess drains as players unlink things themselves.
-    public static final ModConfigSpec.IntValue MAX_TOTAL_CHUNKS = BUILDER
-            .comment("Maximum number of linked chunks on the whole server, counting every dimension.",
+    // Lowering it never touches regions that already exist. A cap that deleted work when an
+    // operator edited a config file would be a trap; this only refuses NEW links while a player is
+    // over, and the excess drains as they unlink things themselves.
+    //
+    // No exemption for operators, matching maxRegionSize, which has none either. An operator who
+    // wants more raises the number; an operator who is quietly unbounded cannot tell whether the
+    // limit they set is one anybody can work within.
+    public static final ModConfigSpec.IntValue MAX_CHUNKS_PER_PLAYER = BUILDER
+            .comment("Maximum number of linked chunks one player may hold in total, across all of",
+                    "their regions and every dimension.",
                     "-1 for no limit.",
                     "Lowering this does not remove existing regions; it only refuses new links",
-                    "while the total is over.")
-            .defineInRange("maxTotalChunks", -1, -1, Integer.MAX_VALUE);
+                    "while a player is over.")
+            .defineInRange("maxChunksPerPlayer", -1, -1, Integer.MAX_VALUE);
 
     // How far beyond simulation distance a player must be before a region starts waking up.
     //

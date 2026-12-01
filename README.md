@@ -87,7 +87,7 @@ from the world's own `serverconfig/` folder, if you want one world to differ fro
 | --- | --- | --- |
 | `accessMode` | `OWNER` | `EVERYONE`, `OWNER` (owner or an operator removes), or `OPS_ONLY` |
 | `maxRegionSize` | 32 | Most chunks allowed in one region |
-| `maxTotalChunks` | -1 | Most linked chunks on the whole server, across every dimension; `-1` for no limit |
+| `maxChunksPerPlayer` | -1 | Most linked chunks one player may hold in total, across every dimension; `-1` for no limit |
 | `preloadMarginChunks` | 4 | How far out a region starts waking up, beyond your own loading range |
 
 `accessMode` can also be changed in game with `/ckc access`, without a restart.
@@ -96,9 +96,10 @@ from the world's own `serverconfig/` folder, if you want one world to differ fro
 enough to load them yourself, which is what lets the whole thing start on one tick. Inert chunks
 cost almost nothing, so when in doubt set it higher rather than lower.
 
-`maxTotalChunks` is counted across every dimension, since what it bounds is the server's own
-loading cost rather than any one world's. Lowering it never touches regions that already exist; it
-only refuses new links while the total is over.
+`maxChunksPerPlayer` is a separate ceiling from `maxRegionSize`, not a refinement of it: one bounds
+a machine, the other bounds a player, and a 32 chunk limit per region does nothing about twenty
+regions of thirty-two. It counts every dimension, and it applies to operators too. Lowering it
+never touches regions that already exist; it only refuses new links while a player is over.
 
 ## Compatibility
 
