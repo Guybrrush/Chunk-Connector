@@ -272,6 +272,10 @@ public final class RegionHighlightRenderer {
         boolean drawNegative = !sharedWithOtherRegion || inwardSign < 0;
         boolean drawPositive = !sharedWithOtherRegion || inwardSign > 0;
 
+        // Exactly one of the two is drawn on a shared border, so the alpha must not be split
+        // between a pair that is not there - see perFace.
+        boolean singleFace = sharedWithOtherRegion;
+
         // The boundary has thickness: two faces, half a border either side of the chunk line.
         //
         // Sitting a single face exactly ON the line put it coplanar with the block faces there,
@@ -360,13 +364,13 @@ public final class RegionHighlightRenderer {
                     band(pose, consumer, rgb, seconds,
                             x1 - offsetX, z1 - offsetZ, x2 - offsetX, z2 - offsetZ,
                             leftLow, leftHigh, rightLow, rightHigh,
-                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
+                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top, singleFace);
                 }
                 if (drawPositive) {
                     band(pose, consumer, rgb, seconds,
                             x1 + offsetX, z1 + offsetZ, x2 + offsetX, z2 + offsetZ,
                             leftLow, leftHigh, rightLow, rightHigh,
-                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top);
+                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, top, singleFace);
                 }
             }
         }
@@ -437,17 +441,21 @@ public final class RegionHighlightRenderer {
                              float x1, float z1, float x2, float z2,
                              float leftLow, float leftHigh, float rightLow, float rightHigh,
                              float hAlpha1, float hAlpha2, float groundLeft, float groundRight,
-                             float bottom, float top) {
+                             float bottom, float top, boolean singleFace) {
         float lit11 = lit(seconds, x1, z1, leftLow, groundLeft);
         float lit21 = lit(seconds, x2, z2, rightLow, groundRight);
         float lit22 = lit(seconds, x2, z2, rightHigh, groundRight);
         float lit12 = lit(seconds, x1, z1, leftHigh, groundLeft);
 
         quad(pose, consumer,
-                x1, leftLow, z1, litColour(rgb, lit11), alpha(hAlpha1, lit11, leftLow, bottom, top),
-                x2, rightLow, z2, litColour(rgb, lit21), alpha(hAlpha2, lit21, rightLow, bottom, top),
-                x2, rightHigh, z2, litColour(rgb, lit22), alpha(hAlpha2, lit22, rightHigh, bottom, top),
-                x1, leftHigh, z1, litColour(rgb, lit12), alpha(hAlpha1, lit12, leftHigh, bottom, top));
+                x1, leftLow, z1, litColour(rgb, lit11),
+                alpha(hAlpha1, lit11, leftLow, bottom, top, singleFace),
+                x2, rightLow, z2, litColour(rgb, lit21),
+                alpha(hAlpha2, lit21, rightLow, bottom, top, singleFace),
+                x2, rightHigh, z2, litColour(rgb, lit22),
+                alpha(hAlpha2, lit22, rightHigh, bottom, top, singleFace),
+                x1, leftHigh, z1, litColour(rgb, lit12),
+                alpha(hAlpha1, lit12, leftHigh, bottom, top, singleFace));
     }
 
     // How strongly the ground light reaches this point: the falloff with height, modulated by the
@@ -502,17 +510,27 @@ public final class RegionHighlightRenderer {
     // pane at a quarter opacity has to end up brighter where the light hits it, not a quarter of
     // brighter. The vertical fade then scales the result, so the top and bottom still go out
     // whatever else is happening at that height.
-    private static int alpha(float horizontal, float lit, float y, float bottom, float top) {
+    private static int alpha(float horizontal, float lit, float y, float bottom, float top,
+                             boolean singleFace) {
         float fade = Math.min(
                 Mth.clamp((y - bottom) / VERTICAL_FADE, 0.0F, 1.0F),
                 Mth.clamp((top - y) / VERTICAL_FADE, 0.0F, 1.0F));
-        return perFace(Mth.clamp(Math.round(Mth.lerp(lit, horizontal, GLOW_ALPHA) * fade), 0, 255));
+        int combined = Mth.clamp(Math.round(Mth.lerp(lit, horizontal, GLOW_ALPHA) * fade), 0, 255);
+        return singleFace ? combined : perFace(combined);
     }
 
     // Two faces are drawn, so looking through the boundary means looking through both, and the
     // tuned numbers would come out around twice as dense as they were set to be. Solving
     // 1 - (1 - p)^2 = c for p keeps CURTAIN_ALPHA and CORNER_ALPHA meaning what the wall LOOKS
     // like rather than what one sheet of it contributes.
+    //
+    // ONLY WHEN THERE ARE ACTUALLY TWO. A border shared with another region draws one face and
+    // lets the neighbour draw the other, so splitting the alpha there would leave each side at
+    // roughly half the density it was tuned for - and the gap gets filled by whatever is behind
+    // it, which on a shared border is the other region's face a sixteenth of a block away. The
+    // lit band is where that shows: at the intended 92% the neighbour behind contributes almost
+    // nothing, but halved to 72% it contributes a quarter, and two differently coloured glows
+    // blending is the noise it reads as.
     private static int perFace(int combined) {
         float target = combined / 255.0F;
         return Math.round(255.0F * (1.0F - (float) Math.sqrt(1.0F - target)));
