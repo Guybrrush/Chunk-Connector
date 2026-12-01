@@ -8,6 +8,10 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 displayURL="https://github.com/Guybrrush/Chunk-Connector"
+# Resolved from the jar root, so this is src/main/resources/logo.png.
+# logoBlur is left at its default: the artwork is drawn at 256 rather than upscaled from the
+# item sprite, so it has detail that smooth scaling preserves and nearest-neighbour would chew up.
+logoFile="logo.png"
 authors="Guybrrush"
 description='''
 Link adjacent chunks into a region that loads and unloads as one unit.
