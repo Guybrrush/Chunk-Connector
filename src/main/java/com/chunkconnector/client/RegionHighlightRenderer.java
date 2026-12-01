@@ -106,8 +106,12 @@ public final class RegionHighlightRenderer {
     // boundary two hundred blocks up is marking chunks nobody is standing in, and the curtain
     // already follows the ground at its base, so following it at the top as well is the same
     // idea applied twice.
-    private static final float CURTAIN_RISE = 24.0F;
-    private static final float CURTAIN_TOP_FADE = 8.0F;
+    // The fade is kept at a third of the rise. It cannot simply stay where it was: GLOW_RISE
+    // reaches 6 blocks up, so a fade of 8 against a rise of 12 would start fading at 4 and have
+    // the curtain going out while the ground light was still coming on. At 4 the fade begins
+    // above the glow and the two never argue.
+    private static final float CURTAIN_RISE = 12.0F;
+    private static final float CURTAIN_TOP_FADE = 4.0F;
 
     // WHERE TWO REGIONS MEET, each draws only the face on its own side.
     //
