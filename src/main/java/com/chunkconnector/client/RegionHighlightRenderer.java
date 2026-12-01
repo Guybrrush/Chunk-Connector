@@ -61,6 +61,33 @@ public final class RegionHighlightRenderer {
     // should never go out, only brighten and dim.
     private static final float SHIMMER_FLOOR = 0.55F;
 
+    // THE GROUND GLOW IS A NEAR-FIELD CUE, so it is spent near the player and nowhere else.
+    //
+    // The glow drives opacity as well as brightness, up to GLOW_ALPHA, and the shimmer swings
+    // that opacity as it travels. On a wall you are looking AT, that is the whole effect. On a
+    // wall seen THROUGH a nearer one it is the problem: a band at 62-92% behind a pane at 25%
+    // comes through at 46-69%, and the swing between those is what reads as bright diagonal
+    // dashes crossing the near wall.
+    //
+    // Occlusion cannot fix it. Translucent geometry is sorted back to front, so a nearer quad
+    // cannot be made to reject a farther one by writing depth - the farther one has already been
+    // drawn. What can be fixed is whether a distant wall has a bright band to show through at
+    // all, and it has no business having one: the glow says where a boundary meets the ground
+    // you are standing on. Forty blocks away that is decoration, and here it is decoration
+    // landing on top of something you are trying to read.
+    //
+    // Beyond the cutoff a wall is still perfectly visible - it is simply the plain curtain,
+    // which is what a boundary at that distance was always meant to be.
+    private static final float GLOW_FULL_DISTANCE = 24.0F;
+    private static final float GLOW_CUTOFF_DISTANCE = 64.0F;
+
+    // The camera, in world space, for that falloff. Set once per frame immediately before the
+    // geometry is built and read only while building it - both on the render thread, which is the
+    // only thread this class ever runs on.
+    private static double cameraX;
+    private static double cameraY;
+    private static double cameraZ;
+
     // Stripe spacing, in radians per block. A band's wavelength is 2*pi over this, so these are
     // stripes about eleven and fifteen blocks apart.
     private static final float BAND_ONE_FREQUENCY = 0.55F;
@@ -185,6 +212,10 @@ public final class RegionHighlightRenderer {
         // the world the player can actually see.
         double reach = minecraft.options.getEffectiveRenderDistance() * 16.0;
         double reachSqr = reach * reach;
+
+        cameraX = camera.x;
+        cameraY = camera.y;
+        cameraZ = camera.z;
 
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
@@ -531,7 +562,21 @@ public final class RegionHighlightRenderer {
             float above = (y - ground) / GLOW_RISE;
             falloff = (1.0F - above) * (1.0F - above);
         }
-        return falloff * (SHIMMER_FLOOR + (1.0F - SHIMMER_FLOOR) * shimmer(seconds, x, z, y));
+        return falloff * (SHIMMER_FLOOR + (1.0F - SHIMMER_FLOOR) * shimmer(seconds, x, z, y))
+                * nearness(x, y, z);
+    }
+
+    // One at arm's length, nothing past the cutoff, straight line between. Applied to the whole
+    // lit term rather than to the shimmer alone, so a distant wall loses the brightness and the
+    // opacity together and settles cleanly into being an ordinary pane.
+    private static float nearness(float x, float y, float z) {
+        double dx = x - cameraX;
+        double dy = y - cameraY;
+        double dz = z - cameraZ;
+        float distance = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return 1.0F - Mth.clamp(
+                (distance - GLOW_FULL_DISTANCE) / (GLOW_CUTOFF_DISTANCE - GLOW_FULL_DISTANCE),
+                0.0F, 1.0F);
     }
 
     // Two diagonal bands crossing at different angles and speeds, taking the brighter of the
