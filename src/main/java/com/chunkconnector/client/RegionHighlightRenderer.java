@@ -91,7 +91,14 @@ public final class RegionHighlightRenderer {
     private static final int GLOW_STEPS = 7;
     private static final int STATION_COUNT = GLOW_STEPS + 5;
 
-    // The bottom fades out over this rather than stopping dead.
+    // The curtain fades out over this distance BELOW the ground it hangs from, rather than
+    // stopping dead.
+    //
+    // Measured from the ground down, not from the world bottom up. In a normal world those are
+    // the same thing, since the surface sits far more than 64 blocks above bedrock and the fade
+    // has long since saturated by the time it reaches daylight. In a superflat world the surface
+    // is five blocks above bedrock, so the ENTIRE curtain sat inside the fade-in band and was
+    // drawn at about three percent alpha - emitting 256 quads a frame and showing nothing.
     private static final float VERTICAL_FADE = 64.0F;
 
     // HOW FAR ABOVE THE GROUND THE CURTAIN REACHES, and how much of that is spent fading out.
@@ -407,13 +414,13 @@ public final class RegionHighlightRenderer {
                     band(pose, consumer, rgb, seconds,
                             x1 - offsetX, z1 - offsetZ, x2 - offsetX, z2 - offsetZ,
                             leftLow, leftHigh, rightLow, rightHigh,
-                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, singleFace);
+                            hAlpha1, hAlpha2, groundLeft, groundRight, singleFace);
                 }
                 if (drawPositive) {
                     band(pose, consumer, rgb, seconds,
                             x1 + offsetX, z1 + offsetZ, x2 + offsetX, z2 + offsetZ,
                             leftLow, leftHigh, rightLow, rightHigh,
-                            hAlpha1, hAlpha2, groundLeft, groundRight, bottom, singleFace);
+                            hAlpha1, hAlpha2, groundLeft, groundRight, singleFace);
                 }
             }
         }
@@ -456,7 +463,11 @@ public final class RegionHighlightRenderer {
     private static void columnStations(float[] out, float bottom, float top, float ground) {
         int n = 0;
         out[n++] = bottom;
-        out[n++] = bottom + VERTICAL_FADE;
+        // Where the fade from below completes. It follows the ground for the same reason the fade
+        // does; a station left at an absolute height would put the gradient vertices nowhere near
+        // where the gradient actually is. The running maximum below reorders it when the ground is
+        // low enough that this falls under the world bottom.
+        out[n++] = ground - VERTICAL_FADE;
         for (int i = 0; i <= GLOW_STEPS; i++) {
             out[n++] = ground - 1.0F + (GLOW_RISE + 1.0F) * i / GLOW_STEPS;
         }
@@ -498,7 +509,7 @@ public final class RegionHighlightRenderer {
                              float x1, float z1, float x2, float z2,
                              float leftLow, float leftHigh, float rightLow, float rightHigh,
                              float hAlpha1, float hAlpha2, float groundLeft, float groundRight,
-                             float bottom, boolean singleFace) {
+                             boolean singleFace) {
         float lit11 = lit(seconds, x1, z1, leftLow, groundLeft);
         float lit21 = lit(seconds, x2, z2, rightLow, groundRight);
         float lit22 = lit(seconds, x2, z2, rightHigh, groundRight);
@@ -508,13 +519,13 @@ public final class RegionHighlightRenderer {
         // following the terrain instead of stepping between quads.
         quad(pose, consumer,
                 x1, leftLow, z1, litColour(rgb, lit11),
-                alpha(hAlpha1, lit11, leftLow, groundLeft, bottom, singleFace),
+                alpha(hAlpha1, lit11, leftLow, groundLeft, singleFace),
                 x2, rightLow, z2, litColour(rgb, lit21),
-                alpha(hAlpha2, lit21, rightLow, groundRight, bottom, singleFace),
+                alpha(hAlpha2, lit21, rightLow, groundRight, singleFace),
                 x2, rightHigh, z2, litColour(rgb, lit22),
-                alpha(hAlpha2, lit22, rightHigh, groundRight, bottom, singleFace),
+                alpha(hAlpha2, lit22, rightHigh, groundRight, singleFace),
                 x1, leftHigh, z1, litColour(rgb, lit12),
-                alpha(hAlpha1, lit12, leftHigh, groundLeft, bottom, singleFace));
+                alpha(hAlpha1, lit12, leftHigh, groundLeft, singleFace));
     }
 
     // How strongly the ground light reaches this point: the falloff with height, modulated by the
@@ -569,10 +580,10 @@ public final class RegionHighlightRenderer {
     // pane at a quarter opacity has to end up brighter where the light hits it, not a quarter of
     // brighter. The vertical fade then scales the result, so the top and bottom still go out
     // whatever else is happening at that height.
-    private static int alpha(float horizontal, float lit, float y, float ground, float bottom,
+    private static int alpha(float horizontal, float lit, float y, float ground,
                              boolean singleFace) {
         float fade = Math.min(
-                Mth.clamp((y - bottom) / VERTICAL_FADE, 0.0F, 1.0F),
+                Mth.clamp((y - (ground - VERTICAL_FADE)) / VERTICAL_FADE, 0.0F, 1.0F),
                 Mth.clamp((ground + CURTAIN_RISE - y) / CURTAIN_TOP_FADE, 0.0F, 1.0F));
         int combined = Mth.clamp(Math.round(Mth.lerp(lit, horizontal, GLOW_ALPHA) * fade), 0, 255);
         return singleFace ? combined : perFace(combined);
