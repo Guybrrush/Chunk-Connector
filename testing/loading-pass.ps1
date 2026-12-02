@@ -41,7 +41,7 @@ function Send-Verb {
     param([string] $Verb, [switch] $Quiet)
     $writer.WriteLine($Verb)
     $reply = $reader.ReadLine()
-    if (-not $Quiet) { "  {0,-34} {1}" -f $Verb, $reply }
+    if (-not $Quiet) { Write-Host ("  {0,-34} {1}" -f $Verb, $reply) }
     return $reply
 }
 
@@ -104,10 +104,10 @@ $farX = 140 * 16 + 8.5
 $farZ = 140 * 16 + 8.5
 
 '--- setup -------------------------------------------------------'
-Send-Verb 'ping'
+Send-Verb 'ping' | Out-Null
 # Self-contained: whatever world the last script left open, this one wants its own. `leave` says so
 # harmlessly when there is nothing to leave.
-Send-Verb 'leave'
+Send-Verb 'leave' | Out-Null
 
 # Waited for, not guessed at. `leave` schedules the disconnect and answers immediately, and the
 # disconnect itself saves the world and halts the integrated server - which takes however long it
@@ -132,10 +132,11 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-loading') {
     Remove-Item $save -Recurse -Force
     '  removed the previous run''s world'
 }
-Send-Verb 'world ckc-loading flat 0'
+Send-Verb 'world ckc-loading flat 0' | Out-Null
 Send-Verb 'wait 160' | Out-Null
-Send-Verb 'cmd gamerule doDaylightCycle false'
-Send-Verb 'cmd time set noon'
+Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+Send-Verb 'cmd time set noon' | Out-Null
+Send-Verb 'opt pauseonlostfocus false' | Out-Null
 # Pinned low so a region can be left behind in one short hop rather than a long walk. The preload
 # margin is 4 by default, so the region wakes 8 chunks out and sleeps past that.
 #
@@ -144,9 +145,9 @@ Send-Verb 'cmd time set noon'
 # while changing nothing. The first run of this pass set /dh simdistance 4, believed it, and read a
 # 17x17 grid of solid entity-ticking - the player's own loading, measured and mistaken for the
 # region's border.
-Send-Verb 'opt simdistance 4'
-Send-Verb 'opt renderdistance 4'
-Send-Verb 'cmd give @s chunkconnector:chunk_linker'
+Send-Verb 'opt simdistance 4' | Out-Null
+Send-Verb 'opt renderdistance 4' | Out-Null
+Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 # 20, not 3. `cmd` returns when the command is sent, not when its effect has reached the client's
 # copy of the inventory - at 3 ticks `hold` reported holding air, and only the generous waits in
 # the build loop afterwards saved the run from failing for no reason at all.
@@ -226,7 +227,7 @@ Check "the chunk past the region's far edge is block-ticking" `
     ("got '" + $borderState + "', expected B")
 
 '--- 4. regions disabled: nothing held, nothing lost --------------'
-Send-Verb 'cmd ckc regions disable'
+Send-Verb 'cmd ckc regions disable' | Out-Null
 Send-Verb ("tp {0} -60 {1} 0 0" -f $farX, $farZ) -Quiet | Out-Null
 Send-Verb 'wait 140' | Out-Null
 $lines = Get-Inspect
@@ -237,7 +238,7 @@ Check 'nothing held while regions are disabled' `
 Check 'the region itself survived being disabled' `
     ($counts -and $counts.Chunks -eq $built) `
     ("chunks=" + $counts.Chunks + ", was " + $built)
-Send-Verb 'cmd ckc regions enable'
+Send-Verb 'cmd ckc regions enable' | Out-Null
 
 ''
 if ($script:Failures -eq 0) { 'ALL ASSERTIONS PASSED' } else { ("FAILURES: " + $script:Failures) }

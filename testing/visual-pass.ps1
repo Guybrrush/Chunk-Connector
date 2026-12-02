@@ -1,110 +1,142 @@
-# A scripted pass over the things this mod draws, with a photograph of each.
+# A scripted pass over the things this mod draws, with a photograph of each and an assertion on it.
 #
 # Drives a running dev client through the Dev Harness socket. Nothing here touches the mouse: the
-# client links, merges, splits and photographs on its own, so the same run can be repeated exactly
-# and compared against the last one.
+# client links, merges, splits and photographs on its own, so the same run can be repeated exactly.
 #
 # TWO CAMERA STYLES, on purpose.
 #
-#   Fixed    a consistent overhead three-quarter view, framing the whole region the same way every
-#            time. Comparable between runs and between versions, which is what an assertion needs.
+#   Fixed    a consistent overhead three-quarter view, framing the subject the same way every time.
+#            Comparable between runs and between versions, which is what an assertion needs.
 #   Eye      standing on the ground where a player would stand. Useless for diffing - the subject
 #            moves around the frame - but it is the only view that answers whether the thing looks
 #            right, which a top-down frame cannot.
+#
+# ASSERTIONS COMPARE TWO FRAMES OF THE SAME RUN, never a blessed image. The camera is parked, the
+# frame is taken, the world is changed, the frame is taken again from the identical position. The
+# difference is the change, by construction - nothing to bless, nothing to re-bless, and it means
+# the same thing on every Minecraft version. See frames.ps1.
 #
 # The assertion world is SUPERFLAT, deliberately: a uniform ground height makes the fixed camera
 # exact and the frames maximally comparable. The appearance world is generated terrain at a fixed
 # seed, because that is the shape of world players are in, and because a flat world once hid a real
 # rendering bug here for an entire session.
-#
-# Usage:  visual-pass.ps1 [-RunDir <path to the dev client's run folder>]
 
 param(
-    [string] $RunDir = (Join-Path $PSScriptRoot '..\run'),
+    [string] $RunDir = (Join-Path $PSScriptRoot '../run'),
     [string] $HarnessHost = '127.0.0.1',
     [int]    $Port = 25800
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'frames.ps1')
 
-# ---------------------------------------------------------------- transport
+$shots = Join-Path $RunDir 'screenshots'
+$script:Failures = 0
+$script:Rows = @()
 
-$script:Client = $null
-$script:Reader = $null
-$script:Writer = $null
-
-function Connect-Harness {
-    $script:Client = New-Object System.Net.Sockets.TcpClient
-    $script:Client.Connect($HarnessHost, $Port)
-    $stream = $script:Client.GetStream()
-    $stream.ReadTimeout = 120000
-    $script:Writer = New-Object System.IO.StreamWriter($stream, (New-Object System.Text.UTF8Encoding $false))
-    $script:Writer.AutoFlush = $true
-    $script:Reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
-}
+$client = New-Object System.Net.Sockets.TcpClient
+$client.Connect($HarnessHost, $Port)
+$stream = $client.GetStream()
+$stream.ReadTimeout = 120000
+$writer = New-Object System.IO.StreamWriter($stream, (New-Object System.Text.UTF8Encoding $false))
+$writer.AutoFlush = $true
+$reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
 
 function Send-Verb {
     param([string] $Verb, [switch] $Quiet)
-    $script:Writer.WriteLine($Verb)
-    $reply = $script:Reader.ReadLine()
-    if (-not $Quiet) { "  {0,-38} {1}" -f $Verb, $reply }
+    $writer.WriteLine($Verb)
+    $reply = $reader.ReadLine()
+    if (-not $Quiet) { Write-Host ("  {0,-36} {1}" -f $Verb, $reply) }
     if ($reply -like 'ERR *') { throw "harness refused '$Verb': $reply" }
     return $reply
 }
 
-# ---------------------------------------------------------------- geometry
-#
-# A chunk's centre block, and the camera positions that frame it. Everything is derived from chunk
-# coordinates so a scenario is described by the chunks it uses and nothing else.
+function Check {
+    param([string] $What, [bool] $Ok, [string] $Detail)
+    if ($Ok) { Write-Host "  PASS  $What" } else { Write-Host "  FAIL  $What  ($Detail)"; $script:Failures++ }
+    return $Ok
+}
 
-$Ground = -60.0          # superflat surface; the player stands here
-$FixedHeight = 26.0      # how far above the ground the fixed camera sits
-$FixedBack = 26.0        # how far south of the subject it sits
-$FixedPitch = 42.0       # looking down by this much
+# ---------------------------------------------------------------- geometry
+
+$Ground = -60.0
+$FixedHeight = 26.0
+$FixedBack = 26.0
+$FixedPitch = 42.0
 $EyeBack = 22.0
 
-function Chunk-Centre {
-    param([int] $Cx, [int] $Cz)
-    return @{ X = $Cx * 16 + 8.5; Z = $Cz * 16 + 8.5 }
+function Chunk-Centre { param([int] $Cx, [int] $Cz) @{ X = $Cx * 16 + 8.5; Z = $Cz * 16 + 8.5 } }
+
+# GroundY defaults to the superflat floor the assertions run on. The terrain world passes its own,
+# since "26 blocks above the ground" means nothing without knowing where the ground is.
+function Park-Fixed {
+    param([double] $CentreX, [double] $CentreZ, [double] $GroundY = $Ground)
+    Send-Verb ("tp {0} {1} {2} 180 {3}" -f $CentreX, ($GroundY + $FixedHeight), ($CentreZ + $FixedBack), $FixedPitch) -Quiet | Out-Null
 }
 
-function Stand-In-Chunk {
-    param([int] $Cx, [int] $Cz)
-    $c = Chunk-Centre $Cx $Cz
-    # Pitch 80 puts the crosshair on the ground a step ahead - inside this chunk, well clear of any
-    # border, so the click always lands where the scenario says it does.
-    Send-Verb ("tp {0} {1} {2} 0 80" -f $c.X, $Ground, $c.Z) -Quiet | Out-Null
-    Send-Verb 'wait 3' -Quiet | Out-Null
+function Park-Eye {
+    param([double] $CentreX, [double] $CentreZ)
+    Send-Verb ("tp {0} {1} {2} 180 0" -f $CentreX, $Ground, ($CentreZ + $EyeBack)) -Quiet | Out-Null
 }
 
-function Capture-Fixed {
-    param([double] $CentreX, [double] $CentreZ, [string] $Name)
-    Send-Verb ("tp {0} {1} {2} 180 {3}" -f $CentreX, ($Ground + $FixedHeight), ($CentreZ + $FixedBack), $FixedPitch) -Quiet | Out-Null
+function Capture {
+    param([string] $Name)
     Send-Verb 'clean' -Quiet | Out-Null
-    Send-Verb 'wait 6' -Quiet | Out-Null
-    Send-Verb ("shot fixed-" + $Name)
-}
-
-function Capture-Eye {
-    param([double] $CentreX, [double] $CentreZ, [string] $Name, [double] $EyeGround = $Ground)
-    Send-Verb ("tp {0} {1} {2} 180 0" -f $CentreX, $EyeGround, ($CentreZ + $EyeBack)) -Quiet | Out-Null
-    Send-Verb 'clean' -Quiet | Out-Null
-    Send-Verb 'wait 6' -Quiet | Out-Null
-    Send-Verb ("shot eye-" + $Name)
+    Send-Verb 'wait 8' -Quiet | Out-Null
+    Send-Verb ("shot " + $Name) -Quiet | Out-Null
+    return (Join-Path $shots ($Name + '.png'))
 }
 
 function Link-Chunk {
     param([int] $Cx, [int] $Cz)
-    Stand-In-Chunk $Cx $Cz
+    $c = Chunk-Centre $Cx $Cz
+    Send-Verb ("tp {0} {1} {2} 0 80" -f $c.X, $Ground, $c.Z) -Quiet | Out-Null
+    Send-Verb 'wait 30' -Quiet | Out-Null
     Send-Verb 'use' -Quiet | Out-Null
-    Send-Verb 'wait 6' -Quiet | Out-Null
+    Send-Verb 'wait 10' -Quiet | Out-Null
 }
 
 function Unlink-Chunk {
     param([int] $Cx, [int] $Cz)
-    Stand-In-Chunk $Cx $Cz
+    $c = Chunk-Centre $Cx $Cz
+    Send-Verb ("tp {0} {1} {2} 0 80" -f $c.X, $Ground, $c.Z) -Quiet | Out-Null
+    Send-Verb 'wait 30' -Quiet | Out-Null
     Send-Verb 'attack' -Quiet | Out-Null
-    Send-Verb 'wait 6' -Quiet | Out-Null
+    Send-Verb 'wait 10' -Quiet | Out-Null
+}
+
+# A scenario: park, photograph, change the world, park again, photograph. Assert on the difference.
+function Scenario {
+    param(
+        [string] $Name,
+        [string] $Title,
+        [string] $Note,
+        [double] $CentreX,
+        [double] $CentreZ,
+        [scriptblock] $Change,
+        [double] $MinFraction = 0.01
+    )
+    "--- $Title"
+    Park-Fixed $CentreX $CentreZ
+    $before = Capture ($Name + '-before')
+    & $Change
+    Park-Fixed $CentreX $CentreZ
+    $after = Capture $Name
+
+    $diff = Compare-Frames -Before $before -After $after
+    $pct = [math]::Round($diff.Fraction * 100, 2)
+    $ok = Check "$Name changed the frame" ($diff.Fraction -ge $MinFraction) "only $pct% of pixels moved"
+
+    $script:Rows += @{
+        Title = $Title
+        Note = $Note
+        Passed = $ok
+        Verdict = "$pct% of the frame changed"
+        Shots = @(
+            @{ File = (Split-Path $before -Leaf); Caption = 'before' },
+            @{ File = (Split-Path $after -Leaf); Caption = 'after' }
+        )
+    }
 }
 
 # ---------------------------------------------------------------- the pass
@@ -112,88 +144,149 @@ function Unlink-Chunk {
 $assertWorld = 'ckc-visual-pass'
 $lookWorld = 'ckc-visual-look'
 
-# A fresh world every run, or scenario 1 inherits whatever the last run linked. Only ever the two
-# worlds this script owns, by exact name, inside the dev client's own run folder.
+'--- setup'
+Send-Verb 'ping' | Out-Null
+Send-Verb 'leave' | Out-Null
+$title = $false
+for ($i = 0; $i -lt 30 -and -not $title; $i++) {
+    Start-Sleep -Milliseconds 700
+    if ((Send-Verb 'status' -Quiet) -match 'level=none') { $title = $true }
+}
+if (-not $title) { throw 'client never came back to the title screen after leave' }
+
 foreach ($w in @($assertWorld, $lookWorld)) {
-    $save = Join-Path $RunDir ('saves\' + $w)
-    if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq $w) {
-        Remove-Item $save -Recurse -Force
-        "removed stale world $w"
-    }
+    $save = Join-Path $RunDir ('saves/' + $w)
+    if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq $w) { Remove-Item $save -Recurse -Force }
 }
 
-Connect-Harness
-'--- setup -------------------------------------------------------'
-Send-Verb 'ping'
-Send-Verb 'window 854 480'
-Send-Verb ('world ' + $assertWorld + ' flat 0')
+Send-Verb 'window 854 480' | Out-Null
+Send-Verb ('world ' + $assertWorld + ' flat 0') | Out-Null
 Send-Verb 'wait 160' | Out-Null
-Send-Verb 'cmd gamerule doDaylightCycle false'
-Send-Verb 'cmd time set noon'
-Send-Verb 'cmd weather clear'
-Send-Verb 'opt bobview false'
-Send-Verb 'cmd give @s chunkconnector:chunk_linker'
-Send-Verb 'wait 3' | Out-Null
-Send-Verb 'hold 0'
-
-'--- 1. one linked chunk -----------------------------------------'
-Link-Chunk 0 0
-$c = Chunk-Centre 0 0
-Capture-Fixed $c.X $c.Z 'single'
-Capture-Eye $c.X $c.Z 'single'
-
-'--- 2. extended to a neighbour (merge) --------------------------'
-Link-Chunk 0 1
-Capture-Fixed $c.X ($c.Z + 16) 'merged'
-
-'--- 3. a line of three ------------------------------------------'
-Link-Chunk 0 2
-Capture-Fixed $c.X ($c.Z + 16) 'line'
-
-'--- 4. unlinked from the middle (split) -------------------------'
-Unlink-Chunk 0 1
-Capture-Fixed $c.X ($c.Z + 16) 'split'
-Capture-Eye $c.X ($c.Z + 16) 'split'
-
-'--- 5. the chunk map --------------------------------------------'
-Send-Verb 'cmd ckc map on 4'
-Capture-Fixed $c.X ($c.Z + 16) 'map'
-Send-Verb 'cmd ckc map off'
-
-'--- 6. appearance, on real terrain ------------------------------'
-#
-# A generated world at a fixed seed. The camera here is eye level, and the ground height is not
-# known in advance, so the player is dropped from above and left to land before anything is framed.
-Send-Verb 'leave'
+Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+Send-Verb 'cmd time set noon' | Out-Null
+Send-Verb 'opt pauseonlostfocus false' | Out-Null
+Send-Verb 'cmd weather clear' | Out-Null
+Send-Verb 'opt bobview false' | Out-Null
+Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 Send-Verb 'wait 20' | Out-Null
-Send-Verb ('world ' + $lookWorld + ' normal 12345')
-Send-Verb 'wait 200' | Out-Null
-Send-Verb 'cmd gamerule doDaylightCycle false'
-Send-Verb 'cmd time set noon'
-Send-Verb 'cmd weather clear'
-Send-Verb 'cmd give @s chunkconnector:chunk_linker'
-Send-Verb 'wait 3' | Out-Null
-Send-Verb 'hold 0'
+$held = Send-Verb 'hold 0'
+Check 'the Connector is in hand' ($held -match 'chunk_linker') "held: $held" | Out-Null
 
-# Wherever the spawn put us. Link the chunk underfoot, then back off along +Z and let gravity settle
-# the camera onto whatever the ground turns out to be.
+$c0 = Chunk-Centre 0 0
+
+Scenario -Name 'single' -Title '1. One linked chunk' `
+    -Note 'Nothing linked, then one chunk linked. The difference is the whole curtain appearing.' `
+    -CentreX $c0.X -CentreZ $c0.Z -Change { Link-Chunk 0 0 }
+
+Scenario -Name 'merged' -Title '2. Extended to a neighbour' `
+    -Note 'A second chunk joins the first. One region, and no wall along the seam between them.' `
+    -CentreX $c0.X -CentreZ ($c0.Z + 8) -Change { Link-Chunk 0 1 }
+
+Scenario -Name 'line' -Title '3. A line of three' `
+    -Note 'A third chunk. The outline grows; the interior stays open.' `
+    -CentreX $c0.X -CentreZ ($c0.Z + 16) -Change { Link-Chunk 0 2 }
+
+Scenario -Name 'split' -Title '4. Unlinked from the middle' `
+    -Note 'The middle chunk goes. One region becomes two, in two colours, with a gap between.' `
+    -CentreX $c0.X -CentreZ ($c0.Z + 16) -Change { Unlink-Chunk 0 1 }
+
+Scenario -Name 'map' -Title '5. The chunk map' `
+    -Note 'The overlay appears in the corner. Fills say what a chunk belongs to, dots what it is doing.' `
+    -CentreX $c0.X -CentreZ ($c0.Z + 16) -Change { Send-Verb 'cmd ckc map on 4' -Quiet | Out-Null } `
+    -MinFraction 0.002
+Send-Verb 'cmd ckc map off' | Out-Null
+
+'--- eye level, where looks matter'
+Park-Eye $c0.X $c0.Z
+$eye1 = Capture 'eye-split'
+Park-Eye $c0.X ($c0.Z + 32)
+$eye2 = Capture 'eye-far'
+$script:Rows += @{
+    Title = '6. At eye level'
+    Note = 'Standing on the ground, which is where anyone actually sees this. No assertion - this pair is for your judgement, not the script''s.'
+    Passed = $true
+    Verdict = $null
+    Shots = @(
+        @{ File = (Split-Path $eye1 -Leaf); Caption = 'from beside the near region' },
+        @{ File = (Split-Path $eye2 -Leaf); Caption = 'from further back' }
+    )
+}
+
+'--- appearance, on real terrain'
+Send-Verb 'leave' | Out-Null
+$title = $false
+for ($i = 0; $i -lt 30 -and -not $title; $i++) {
+    Start-Sleep -Milliseconds 700
+    if ((Send-Verb 'status' -Quiet) -match 'level=none') { $title = $true }
+}
+Send-Verb ('world ' + $lookWorld + ' normal 12345') | Out-Null
+Send-Verb 'wait 220' | Out-Null
+Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+Send-Verb 'cmd time set noon' | Out-Null
+Send-Verb 'opt pauseonlostfocus false' | Out-Null
+Send-Verb 'cmd weather clear' | Out-Null
+Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
+Send-Verb 'wait 20' | Out-Null
+Send-Verb 'hold 0' | Out-Null
+
+# Where the player settled after the world loaded: on the surface, whatever height that is here.
+# The y matters as much as the x and z - see below.
 $status = Send-Verb 'status' -Quiet
 $here = [regex]::Match($status, 'x=(-?[\d.]+) y=(-?[\d.]+) z=(-?[\d.]+)')
 $px = [double] $here.Groups[1].Value
+$py = [double] $here.Groups[2].Value
 $pz = [double] $here.Groups[3].Value
-"  spawn at x=$px z=$pz"
 
-Send-Verb ("look 0 80") -Quiet | Out-Null
-Send-Verb 'wait 2' -Quiet | Out-Null
+Send-Verb 'look 0 80' -Quiet | Out-Null
+Send-Verb 'wait 3' -Quiet | Out-Null
 Send-Verb 'use' -Quiet | Out-Null
-Send-Verb 'wait 6' -Quiet | Out-Null
+Send-Verb 'wait 10' -Quiet | Out-Null
 
-Send-Verb ("tp {0} 200 {1} 180 0" -f $px, ($pz + $EyeBack)) -Quiet | Out-Null
-Send-Verb 'wait 120' -Quiet | Out-Null
-Send-Verb 'clean' -Quiet | Out-Null
-Send-Verb 'wait 6' -Quiet | Out-Null
-Send-Verb 'shot eye-terrain'
+# A SHORT HOP FROM THE SURFACE, not a drop out of the sky.
+#
+# This used to teleport to y=200 and wait 140 ticks for the fall. In a world created seconds
+# earlier the chunks underneath have not generated yet, so the player falls straight through the
+# empty column, terrain generates around them on the way down, and they end up sealed inside it.
+# The frame that produced was a dark cave, in a world where the time was pinned to noon.
+#
+# Three blocks up from where the player is already standing, which is the surface by definition.
+# Close enough that the destination chunks are inside render distance and already generated, high
+# enough to clear a small rise over the 22 blocks travelled. Fall damage off in case the ground
+# drops away instead.
+Send-Verb 'cmd gamerule fallDamage false' -Quiet | Out-Null
+Send-Verb ("tp {0} {1} {2} 180 0" -f $px, ($py + 3), ($pz + $EyeBack)) -Quiet | Out-Null
+Send-Verb 'wait 60' -Quiet | Out-Null
 
-$script:Client.Close()
+# Asserted rather than hoped for: if the player is still falling, or fell somewhere unintended,
+# the frame below is worthless and should say so rather than quietly become the documentation.
+$landed = Send-Verb 'status' -Quiet
+Check 'the terrain camera is standing on the ground' `
+    ($landed -match 'onGround=true') "status: $landed" | Out-Null
+$terrain = Capture 'eye-terrain'
+
+# TWO VIEWS, because on real terrain one is not reliably enough. Wherever the world drops the
+# player, eye level is as likely to face a hillside as a vista - the first run of this scenario
+# landed correctly and photographed a wall of dirt, with the curtain a sliver at the top of the
+# frame. The raised view clears whatever is in the way and is the one that usually shows the
+# shape; the eye level one is still the honest answer to how it looks from where a player stands.
+Park-Fixed $px $pz $py
+$terrainFixed = Capture 'fixed-terrain'
+
+$script:Rows += @{
+    Title = '7. On generated terrain'
+    Note = 'Seed 12345. The curtain hangs on the ground it is drawn over, which a flat world cannot show.'
+    Passed = $true
+    Verdict = $null
+    Shots = @(
+        @{ File = (Split-Path $terrainFixed -Leaf); Caption = 'raised, clear of the hillside' },
+        @{ File = (Split-Path $terrain -Leaf); Caption = 'eye level, where the player stands' }
+    )
+}
+
+$sheet = Join-Path $shots 'contact-sheet.html'
+New-ContactSheet -ShotDir $shots -OutFile $sheet -Rows $script:Rows
+
 ''
-'Screenshots are in ' + (Join-Path $RunDir 'screenshots')
+if ($script:Failures -eq 0) { 'ALL VISUAL ASSERTIONS PASSED' } else { "FAILURES: $($script:Failures)" }
+"Contact sheet: $sheet"
+$client.Close()
