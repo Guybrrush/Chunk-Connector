@@ -90,6 +90,13 @@ public class ChunkDebugTracker {
         PacketDistributor.sendToPlayer(player, new ChunkDebugPayload(true, centre.x, centre.z, radius, states));
     }
 
+    // The same reading the overlay is drawn from, for callers that want it as a value rather than
+    // as a coloured square. /ckc inspect prints it; a test asserts on it. Both deserve the exact
+    // measurement the overlay uses rather than a second implementation that could disagree with it.
+    public byte stateAt(ServerLevel level, int chunkX, int chunkZ) {
+        return stateOf(level, chunkX, chunkZ);
+    }
+
     private byte stateOf(ServerLevel level, int chunkX, int chunkZ) {
         ChunkHolder holder = visibleHolder(level, chunkX, chunkZ);
         if (holder == null) {
