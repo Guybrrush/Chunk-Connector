@@ -148,9 +148,10 @@ $lookWorld = 'ckc-visual-look'
 Send-Verb 'ping' | Out-Null
 Send-Verb 'leave' | Out-Null
 $title = $false
-for ($i = 0; $i -lt 30 -and -not $title; $i++) {
+for ($i = 0; $i -lt 150 -and -not $title; $i++) {
     Start-Sleep -Milliseconds 700
-    if ((Send-Verb 'status' -Quiet) -match 'level=none') { $title = $true }
+    $s = Send-Verb 'status' -Quiet
+    if ($s -match 'level=none' -and $s -match 'overlay=none') { $title = $true }
 }
 if (-not $title) { throw 'client never came back to the title screen after leave' }
 
@@ -215,9 +216,10 @@ $script:Rows += @{
 '--- appearance, on real terrain'
 Send-Verb 'leave' | Out-Null
 $title = $false
-for ($i = 0; $i -lt 30 -and -not $title; $i++) {
+for ($i = 0; $i -lt 150 -and -not $title; $i++) {
     Start-Sleep -Milliseconds 700
-    if ((Send-Verb 'status' -Quiet) -match 'level=none') { $title = $true }
+    $s = Send-Verb 'status' -Quiet
+    if ($s -match 'level=none' -and $s -match 'overlay=none') { $title = $true }
 }
 Send-Verb ('world ' + $lookWorld + ' normal 12345') | Out-Null
 Send-Verb 'wait 220' | Out-Null
@@ -255,11 +257,22 @@ Send-Verb 'wait 10' -Quiet | Out-Null
 # drops away instead.
 Send-Verb 'cmd gamerule fallDamage false' -Quiet | Out-Null
 Send-Verb ("tp {0} {1} {2} 180 0" -f $px, ($py + 3), ($pz + $EyeBack)) -Quiet | Out-Null
-Send-Verb 'wait 60' -Quiet | Out-Null
+# WAIT FOR THE LANDING, do not guess at how long it takes.
+#
+# A fixed wait here turned the assertion below into a coin toss: a drop onto a slope, or into
+# water, or a world generating more slowly because the machine was busy, all take longer than any
+# number picked in advance, and the pass failed on a camera that was a few ticks from standing
+# still. Polling turns a timing guess into a condition, and the assertion then means what it says.
+$landed = ''
+for ($i = 0; $i -lt 15; $i++) {
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    $landed = Send-Verb 'status' -Quiet
+    if ($landed -match 'onGround=true') { break }
+}
 
-# Asserted rather than hoped for: if the player is still falling, or fell somewhere unintended,
-# the frame below is worthless and should say so rather than quietly become the documentation.
-$landed = Send-Verb 'status' -Quiet
+# Still asserted. Polling fixes a slow landing, not a fall into a ravine or an ocean - and a frame
+# taken mid-fall is worthless whatever the reason, so it should say so rather than quietly become
+# the documentation.
 Check 'the terrain camera is standing on the ground' `
     ($landed -match 'onGround=true') "status: $landed" | Out-Null
 $terrain = Capture 'eye-terrain'

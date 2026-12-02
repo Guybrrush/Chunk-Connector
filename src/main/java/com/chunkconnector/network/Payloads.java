@@ -19,7 +19,18 @@ import com.chunkconnector.admin.AdminService;
 //
 // Handlers are injected as Consumers rather than imported. This class loads on a dedicated server
 // too, so it must not name a client class; ChunkConnectorClient does the joining.
-@EventBusSubscriber(modid = ChunkConnector.MODID)
+// THE MOD BUS, named rather than left to the default.
+//
+// RegisterPayloadHandlersEvent is an IModBusEvent, and the annotation's default bus is the game
+// bus. NeoForge 21.1 tolerates the mismatch and routes it anyway; 21.0 refuses outright with
+// "IModBusEvent events are not allowed on the common NeoForge bus", and the mod does not load at
+// all. Saying which bus is meant costs nothing and is correct on both.
+//
+// 21.1 marks `bus` deprecated for removal, for the same reason it tolerates the mismatch: it
+// routes mod bus events itself and considers the argument redundant. DO NOT DELETE IT TO CLEAR
+// THE WARNING. On 21.1 that changes nothing; on 21.0 it drops support for Minecraft 1.21
+// entirely, and the failure is a refusal to load rather than anything a compiler would catch.
+@EventBusSubscriber(modid = ChunkConnector.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class Payloads {
 
     public static Consumer<RegionSyncPayload> onRegionSync = payload -> {

@@ -117,10 +117,10 @@ Send-Verb 'leave' | Out-Null
 # `wait` is no good for this either: it runs on the client thread, which is the thread doing the
 # shutting down. Wall-clock polling of `status` is the only honest way to know the world has gone.
 $title = $false
-for ($i = 0; $i -lt 30 -and -not $title; $i++) {
+for ($i = 0; $i -lt 150 -and -not $title; $i++) {
     Start-Sleep -Milliseconds 700
     $s = Send-Verb 'status' -Quiet
-    if ($s -match 'level=none') { $title = $true }
+    if ($s -match 'level=none' -and $s -match 'overlay=none') { $title = $true }
 }
 if (-not $title) { throw 'client never came back to the title screen after leave' }
 '  back at the title screen'
