@@ -3,7 +3,7 @@
 A record of what was tested, how, and what broke. Kept because "supports 1.21.x" is a claim, and
 this is the evidence for it.
 
-## The two questions, which are not the same question
+## Three questions, which are not the same question
 
 **Does the source compile against version X?** Answered by a compile probe: build the source
 against each NeoForge line and count the errors. Cheap, and it maps the ports that would be
@@ -12,27 +12,34 @@ needed.
 **Does the built jar run on version X?** Answered by launching a client of that version with the
 jar people would actually download, and putting it through the full test loop.
 
-These give different answers, and the second is the one users care about. A changed method
+**Do the mod's own data and assets still load?** Recipes, models and textures are versioned on a
+separate schedule from the Java API, so they break without a compile error and without a crash.
+Minecraft logs the failure, drops the thing, and carries on.
+
+The three give different answers, and the last two are the ones users feel. A changed method
 signature is a compile error everywhere in the file, but a `NoSuchMethodError` only on the code
-path that calls it. So a mod can fail to compile against a version and still work on it, or
-compile cleanly and die the first time one feature is used. Compile results are a map of the
-work; run results are the support claim.
+path that calls it. A changed JSON schema is neither. So a mod can fail to compile against a
+version and still work on it, compile cleanly and refuse to start, or start perfectly and be
+unplayable because its only item has no model.
+
+All three have now happened on this climb. Compile results are a map of the work; run results are
+the support claim.
 
 ## Compile probe
 
-One build of the current source against each stable NeoForge line, lowest first. Parchment
-disabled, since its mappings are published per Minecraft version and a missing one looks like a
-source failure when it is not.
+One build of the **1.21.1 branch's** source against each stable NeoForge line, lowest first.
+Parchment disabled, since its mappings are published per Minecraft version and a missing one looks
+like a source failure when it is not.
 
 | Minecraft | NeoForge | Result | First error |
 |---|---|---|---|
 | 1.20.2 | 20.2.93 | tooling | ModDevGradle cannot target it (`artifactManifestEntries`) |
 | 1.20.4 | 20.4.253 | 85 errors | `AdminActionPayload` — the payload API |
 | 1.20.6 | 20.6.144 | 26 errors | `AdminActionPayload` |
-| **1.21** | 21.0.167 | **compiles** | |
-| **1.21.1** | 21.1.268 | **compiles** | |
-| 1.21.3 | 21.3.100 | 6 errors | `AdminService:77` — no suitable method |
-| 1.21.4 | 21.4.161 | 6 errors | `AdminService:77` — same |
+| 1.21 | 21.0.167 | compiles | |
+| 1.21.1 | 21.1.268 | compiles | |
+| **1.21.3** | 21.3.100 | 6 errors | `AdminService:77` — no suitable method |
+| **1.21.4** | 21.4.161 | 6 errors | `AdminService:77` — same |
 | 1.21.5 | 21.5.101 | 40 errors | `RegionActivator:90` — `TicketType` reworked |
 | 1.21.8 | 21.8.57 | 60 errors | `RegionActivator:90` |
 | 1.21.10 | 21.10.64 | 74 errors | `RegionActivator:90` |
@@ -44,72 +51,135 @@ source failure when it is not.
 There is **no NeoForge for 1.20.1** — that line is Forge only. NeoForge begins at 1.20.2, where
 the tooling will not cooperate, so a NeoForge-only mod effectively starts at 1.20.4.
 
-The error counts are not a difficulty ranking. 1.21.5's 40 errors are one change — `TicketType`
-stopped being generic — hit forty times. The three clusters that matter:
+**The probe's "first error" is the first the COMPILER reached, not the first that matters.** It
+sorts by file, which has nothing to do with what a running game touches first. 1.21.5 is the
+worked example: the probe blamed `TicketType` at `RegionActivator:90`, and the jar actually dies
+in `RegionHighlightRenderer`'s static initialiser, long before any ticket is taken. Read the
+column as "there is work in here", not as a diagnosis.
 
-- **`AdminActionPayload`** — the network payload API, changed below 1.21 and again at 1.21.11.
-- **`AdminService:77`** — a signature change at 1.21.3, still there at 1.21.4.
-- **`RegionActivator:90`** — `TicketType` reworked at 1.21.5. This one touches how the mod holds
-  chunks, which is the mod's entire job, so it is a design decision rather than a port.
+The error counts are not a difficulty ranking either. 1.21.5's 40 are one change — `TicketType`
+stopped being generic — hit forty times.
 
 ## Run results
 
-The jar built on the `1.21.1-neoforge` branch, with `minecraft_version_range` widened so the
+The jar built on **this** branch, with `minecraft_version_range` widened while probing so the
 loader will accept it, launched on each version through `../Version-Runner` and put through both
-passes: `loading-pass.ps1` (8 assertions) and `visual-pass.ps1` (7).
+passes: `loading-pass.ps1` (9 assertions) and `visual-pass.ps1` (7).
 
-A control run at the version the jar was built for comes first every time. If the runner itself
-is broken, a failure higher up means nothing.
+A control run comes first every time. If the runner itself is broken, a failure higher up means
+nothing — and on this rung the control was not a formality. See "the instrument broke first".
 
 | Minecraft | NeoForge | Loads | Loading pass | Visual pass |
 |---|---|---|---|---|
-| 1.21 | 21.0.167 | yes, after the bus fix below | 8/8 | 7/7 |
-| 1.21.1 | 21.1.248 | yes | 8/8 | 7/7 |
-| 1.21.2 | — | no stable NeoForge exists | | |
-| 1.21.3 | 21.3.100 | **no** — `NullPointerException: Item id not set` | | |
+| 1.21.3 | 21.3.100 | yes | 9/9 | 7/7 |
+| 1.21.4 | 21.4.161 | yes, with the item model definition | 9/9 | 7/7 |
+| 1.21.5 | 21.5.101 | **no** — `NoSuchFieldError: POSITION_COLOR_SHADER` | | |
 
-**This branch supports `[1.21,1.21.1]`.**
+**This branch supports `[1.21.3,1.21.4]`.** For 1.21 and 1.21.1 see the `1.21.1-neoforge` branch.
+1.21.2 has no stable NeoForge at all, so the boundary between the two branches is clean.
 
-### 1.21.2 is not a gap, it is empty
+### What 1.21.3 needed
 
-NeoForge published only `21.2.0-beta` and `21.2.1-beta` for 1.21.2 — no stable build was ever
-released on that line. Final versions only, so there is nothing to test and nothing to claim.
-The boundary between 1.21.1 and 1.21.3 is therefore clean.
+Two compile errors and two data files, none of which overlap.
 
-### Why 1.21 needed a fix the compile probe said nothing about
+**`AdminService` — the teleport.** The six-argument `teleportTo(level, x, y, z, yaw, pitch)` is
+gone. Its replacement takes a set of axes to treat as relative, so an empty set means absolute,
+and a trailing flag for resetting the camera. Dismounting moved inside the call.
 
-The probe compiled 1.21 without a single error. The jar then refused to load on it:
+**`RegionHighlightRenderer` — the build-height bounds.** `getMinBuildHeight()` and
+`getMaxBuildHeight()` became `getMinY()` and `getMaxY()`, and the second is **not** a rename: the
+old one was exclusive and the new one is the highest block itself. The curtain needs the old
+value, so the port reads `getMaxY() + 1`. A straight rename would have left the curtain a block
+short of the build limit, and nothing would have reported it.
+
+**The crafting recipe.** From 1.21.2, `Ingredient` reads a `HolderSet`, which accepts a bare item
+id, a `#tag`, or a list. The old `{"item": "minecraft:paper"}` object parses as an empty set and
+is rejected with `List is too short: 0`. The recipe is then simply absent.
+
+**The item model definition**, needed for 1.21.4 but added here, since 1.21.3 ignores the
+directory entirely and one file covering both beats a second branch.
+
+### Why the loop passed a build that could not be played
+
+The recipe was broken for the whole of 1.21.3's first test run and every assertion passed. On
+1.21.4 the Connector had no model at all and rendered as the magenta missing-texture cube, and
+the visual pass passed that too.
+
+Both holes are the same shape. The passes **give** themselves the Connector rather than crafting
+one, so a missing recipe is invisible to them. And the visual assertions ask whether the frame
+*changed*, which a missing-texture cube does as reliably as the real artwork.
+
+`loading-pass.ps1` now reads the game log and fails on any ERROR or WARN naming this mod. That is
+deliberately broad: a narrower pattern would have to predict the wording of the next format
+change, which is exactly what cannot be predicted. It is the ninth assertion, and it is the one
+that catches both.
+
+### Why 1.21.4 needed a file rather than a port
+
+The same six compile errors as 1.21.3, fixed by the same two edits, so no new Java at all. What it
+needed was `assets/chunkconnector/items/chunk_linker.json`.
+
+From 1.21.4 an item no longer picks up `models/item/<id>.json` by name. It needs a model
+*definition* naming the model to use, and without one the game logs `No model loaded for default
+item ID` and draws the missing-texture cube. Everything below 1.21.4 ignores the directory, so the
+file is inert there.
+
+### Why 1.21.5 fails
 
 ```
-Method Payloads.register(RegisterPayloadHandlersEvent) has @SubscribeEvent annotation,
-but takes an argument that is not valid for this busclass
-Caused by: IModBusEvent events are not allowed on the common NeoForge bus!
+Failed to register automatic subscribers. ModID: chunkconnector
+java.lang.NoSuchFieldError: Class net.minecraft.client.renderer.RenderStateShard does not have
+member field 'RenderStateShard$ShaderStateShard POSITION_COLOR_SHADER'
+	at com.chunkconnector.client.RegionHighlightRenderer.<clinit>(RegionHighlightRenderer.java:160)
 ```
 
-`@EventBusSubscriber` defaults to the game bus, and `RegisterPayloadHandlersEvent` belongs on the
-mod bus. NeoForge 21.1 tolerates the mismatch and routes the event anyway; 21.0 refuses. Naming
-the bus explicitly is correct on both and costs nothing.
+1.21.5 replaced the shader-state system with render pipelines, and the named shader shards went
+with it. This is in a **static initialiser**, so it fires while FML is still registering the mod's
+event subscribers, before any of the mod's own code has run. Everything afterwards is NeoForge
+refusing to send events to a broken mod.
 
-This is the compile/run distinction with a worked example. A clean compile said 1.21 was fine. It
-was not fine — it would not start. No amount of compiling would ever have found it.
+Note what the probe said about this version: 40 errors, first at `RegionActivator:90`, the
+`TicketType` rework. That work is real and still waiting, but it is not what stops the jar. The
+renderer does, and it does so first.
 
-21.1 marks that `bus` argument deprecated for removal, because it routes mod bus events itself
-and considers it redundant. Clearing that warning would silently drop 1.21 support, so the
-annotation carries a comment saying so.
+So the next branch has two jobs, in this order: the render pipeline rewrite, then the ticket
+rework — which touches how the mod holds chunks, the mod's entire job, and is a design decision
+rather than a port.
 
-### Why 1.21.3 fails
+### The instrument broke first
 
-```
-Chunk Connector encountered an error while dispatching RegisterEvent
-java.lang.NullPointerException: Item id not set
-```
+Before any of the above could be believed, the Dev Harness had to survive 1.21.3, and it did not.
+Three separate breaks, caught by running the harness **alone** on the new version before the mod
+was ever installed:
 
-From 1.21.2, `Item.Properties` must carry the item's registry id. `DeferredRegister.Items`
-supplies it through `registerItem(name, factory)`, but the plain `register(name, supplier)` this
-mod uses does not, so the item is constructed without one and registration throws.
+| What | Symptom |
+|---|---|
+| `new GameRules()` gained a `FeatureFlagSet` argument | `NoSuchMethodError`, world creation refused outright |
+| `Minecraft.getToasts()` became `getToastManager()` | would have left stray toasts in captures |
+| `createFreshLevel`'s `Function` parameter changed type | **answered `OK`, then failed on another thread** |
 
-This is a hard failure, not a degraded one: the mod does not load, and it takes the game's mod
-loading down with it. It also has nothing to do with the six compile errors the probe found at
-`AdminService:77` — those are a separate port, waiting behind this one.
+The third is the one worth remembering. Erasure means the *method's* descriptor is identical
+either way, so the call resolved; what did not survive was the lambda, whose compiler-generated
+bridge cast the argument to 1.21.1's `RegistryAccess`. The resulting `ClassCastException` was
+raised inside vanilla's own world-loading code and blamed on vanilla by the stack trace, seconds
+after the harness had already replied "creating".
 
-A `1.21.3-neoforge` branch needs both: the item id, and the `AdminService` signature.
+Had the mod been installed for that run, the obvious reading would have been that the mod broke
+world loading on 1.21.3. It did not; the measuring device did.
+
+The harness is therefore **one jar for every version**, with the handful of genuine differences
+confined to `Compat.java`, rather than a branch per version. Two reasons. A rebuilt-per-version
+instrument changes at the same moment the mod does, which is precisely the ambiguity this whole
+setup exists to remove. And the harness keeps learning things about testing — that a booting
+client accepts commands and silently does nothing, that a paused client swallows clicks — which
+are true at every version and would otherwise need back-porting to every branch forever.
+
+## What is not covered
+
+**The admin panel's teleport and delete buttons.** Both pass through `AdminService`, and the
+teleport is one of the two Java ports this rung needed. The panel opens and draws correctly on
+1.21.3 and 1.21.4, and the server half answers with the right region data — that much is
+photographed. But the buttons are never pressed, because the harness has no verb for clicking
+inside a GUI, so the changed `teleportTo` call has not actually been executed on any version. It
+is correct by reading vanilla's source, which is weaker evidence than anything else on this page.
+A `mouse <x> <y>` verb would close it.

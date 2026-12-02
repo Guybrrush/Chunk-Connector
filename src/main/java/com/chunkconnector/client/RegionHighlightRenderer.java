@@ -201,8 +201,12 @@ public final class RegionHighlightRenderer {
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         VertexConsumer consumer = buffers.getBuffer(REGION_SURFACE);
 
-        float bottom = level.getMinBuildHeight();
-        float top = level.getMaxBuildHeight();
+        // Renamed at 1.21.3, and NOT a straight rename: `getMaxBuildHeight()` was exclusive - one
+        // past the highest buildable block - while `getMaxY()` is the highest block itself. The
+        // curtain is drawn to the top of that block, so the + 1 is the old value, not an off-by-one.
+        // Dropping it would leave the curtain a block short of the build limit.
+        float bottom = level.getMinY();
+        float top = level.getMaxY() + 1;
         float seconds = (System.nanoTime() % SHIMMER_PERIOD_NANOS) / 1_000_000_000.0F;
 
         for (ClientRegionCache.Entry region : ClientRegionCache.regions()) {

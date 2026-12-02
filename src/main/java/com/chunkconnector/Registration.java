@@ -9,7 +9,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
-import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import com.chunkconnector.item.ChunkLinkerItem;
@@ -49,8 +49,19 @@ public class Registration {
                     EquipmentSlotGroup.HAND)
             .build();
 
-    public static final DeferredHolder<Item, Item> CHUNK_LINKER = ITEMS.register("chunk_linker",
-            () -> new ChunkLinkerItem(new Item.Properties().stacksTo(1).attributes(REACH)));
+    // registerItem, NOT register, and the difference is not cosmetic.
+    //
+    // From 1.21.2 every Item carries its own registry id, set on the Properties before the item is
+    // constructed. `registerItem` creates the Properties, calls `setId` on them with the name given
+    // here, and hands them to this factory. The plain `register(name, supplier)` has no Properties
+    // to stamp, so an item built with `new Item.Properties()` reaches registration without an id
+    // and RegisterEvent throws `NullPointerException: Item id not set`, taking mod loading with it.
+    //
+    // So the factory must BUILD ON the properties it is handed rather than make its own. Writing
+    // `props -> new ChunkLinkerItem(new Item.Properties()...)` compiles perfectly and fails exactly
+    // the way the old code did.
+    public static final DeferredItem<ChunkLinkerItem> CHUNK_LINKER = ITEMS.registerItem("chunk_linker",
+            props -> new ChunkLinkerItem(props.stacksTo(1).attributes(REACH)));
 
     public static void register(IEventBus modEventBus) {
         ITEMS.register(modEventBus);

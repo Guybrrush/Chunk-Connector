@@ -22,14 +22,15 @@ import com.chunkconnector.admin.AdminService;
 // THE MOD BUS, named rather than left to the default.
 //
 // RegisterPayloadHandlersEvent is an IModBusEvent, and the annotation's default bus is the game
-// bus. NeoForge 21.1 tolerates the mismatch and routes it anyway; 21.0 refuses outright with
-// "IModBusEvent events are not allowed on the common NeoForge bus", and the mod does not load at
-// all. Saying which bus is meant costs nothing and is correct on both.
+// bus. NeoForge 21.1 and up tolerate the mismatch and route the event anyway; 21.0 refuses
+// outright with "IModBusEvent events are not allowed on the common NeoForge bus", and the mod
+// does not load at all. Saying which bus is meant costs nothing and is correct everywhere.
 //
-// 21.1 marks `bus` deprecated for removal, for the same reason it tolerates the mismatch: it
-// routes mod bus events itself and considers the argument redundant. DO NOT DELETE IT TO CLEAR
-// THE WARNING. On 21.1 that changes nothing; on 21.0 it drops support for Minecraft 1.21
-// entirely, and the failure is a refusal to load rather than anything a compiler would catch.
+// 21.1 onwards marks `bus` deprecated for removal, for the same reason it tolerates the mismatch:
+// it routes mod bus events itself and considers the argument redundant. It stays anyway. This
+// branch does not claim 1.21, so deleting it would not break anything here - but the line would
+// then differ from the 1.21.1 branch, where deleting it silently drops 1.21 support, and a
+// divergence that small is exactly the kind that gets merged the wrong way.
 @EventBusSubscriber(modid = ChunkConnector.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class Payloads {
 

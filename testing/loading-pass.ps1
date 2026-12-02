@@ -153,8 +153,35 @@ Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 # the build loop afterwards saved the run from failing for no reason at all.
 Send-Verb 'wait 20' | Out-Null
 $held = Send-Verb 'hold 0'
+
 Check 'the Connector is in hand before anything is linked' `
     ($held -match 'chunk_linker') "held: $held"
+
+# Did the mod's own resources and data actually load?
+#
+# ADDED BECAUSE THE LOOP PASSED A BUILD THAT COULD NOT BE PLAYED. On 1.21.3 the crafting recipe
+# failed to parse for an entire climb without a single assertion noticing, because every pass
+# here gives itself the Connector instead of crafting one. On 1.21.4 the item had no model at
+# all and rendered as the magenta missing-texture cube, and the visual pass still passed: it
+# only asks whether the frame CHANGED, and a missing-texture cube changes a frame perfectly well.
+#
+# Data and asset formats are versioned separately from the Java API, so they break on their own
+# schedule and a compiler never sees them. Minecraft treats both as non-fatal: it logs the
+# failure, drops the thing, and carries on. That makes the log the only place the truth is
+# written down.
+#
+# Deliberately broad - any ERROR or WARN naming this mod. A narrower pattern would have to
+# predict the next format change's wording, which is precisely what cannot be predicted.
+$log = Join-Path $RunDir 'logs/latest.log'
+$complaints = @()
+if (Test-Path $log) {
+    $complaints = Select-String -Path $log -Pattern '(ERROR|WARN).*chunkconnector' |
+        Where-Object { $_.Line -notmatch 'Chunk Connector 0' } |
+        ForEach-Object { ($_.Line -replace '^\[[^\]]*\]\s*', '') } |
+        Select-Object -Unique
+}
+Check 'the mod loaded its own resources and data without complaint' `
+    ($complaints.Count -eq 0) ("first: " + ($complaints | Select-Object -First 1))
 
 '--- building a six chunk line at (100,100)..(100,105) ------------'
 #

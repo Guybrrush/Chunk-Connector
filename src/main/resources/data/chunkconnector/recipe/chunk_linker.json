@@ -1,13 +1,10 @@
 {
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
+  "_comment": "Ingredients are bare item ids from 1.21.2 onward. The old {\"item\": \"...\"} object form is gone: Ingredient now reads a HolderSet, which accepts a string, a #tag or a list, and an object parses as an empty set - 'List is too short: 0'. That is a data error, so it is logged at load and the recipe is simply absent. Nothing crashes and no test that gives itself the item will ever notice.",
   "ingredients": [
-    {
-      "item": "minecraft:paper"
-    },
-    {
-      "item": "minecraft:feather"
-    }
+    "minecraft:paper",
+    "minecraft:feather"
   ],
   "result": {
     "count": 1,

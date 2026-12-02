@@ -1,0 +1,7 @@
+{
+  "__comment": "The item model DEFINITION, new at 1.21.4 and ignored by everything before it. From 1.21.4 an item no longer picks up assets/<ns>/models/item/<id>.json by name; it needs a definition here saying which model to use, and without one the game logs 'No model loaded for default item ID' and draws the magenta missing-texture cube. Inert on 1.21.3, which never reads this directory, so one branch covers both. The geometry and the reasoning behind it stay in models/item/chunk_linker.json - this file only points at them.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "chunkconnector:item/chunk_linker"
+  }
+}
