@@ -10,7 +10,10 @@ stops that.
 
 | Minecraft | Loader |
 | --- | --- |
-| 1.21.1 | NeoForge |
+| 1.21.3 – 1.21.4 | NeoForge |
+| 1.21 – 1.21.1 | NeoForge |
+
+No 1.21.2: NeoForge never shipped a stable build for it.
 
 Not published yet. Build it from the branch below in the meantime.
 
@@ -39,13 +42,14 @@ Works with any machine that spans a chunk border, not one particular mod's. No d
 mixins.
 
 Full controls, commands and config options are in the README of each version:
-**[1.21.1](../../tree/1.21.1-neoforge)**
+**[1.21.3 – 1.21.4](../../tree/1.21.3-neoforge)** · **[1.21 – 1.21.1](../../tree/1.21.1-neoforge)**
 
 ## Source
 
 This branch holds no code. Each Minecraft version is on its own branch.
 
-- [`1.21.1-neoforge`](../../tree/1.21.1-neoforge) — JDK 21
+- [`1.21.3-neoforge`](../../tree/1.21.3-neoforge) — Minecraft 1.21.3 and 1.21.4, JDK 21
+- [`1.21.1-neoforge`](../../tree/1.21.1-neoforge) — Minecraft 1.21 and 1.21.1, JDK 21
 
 Builds with `./gradlew build`. Each branch has a `DEVELOPMENT.md` covering the chunk ticket levels
 it's built on, and a `TESTING.md` with the procedure for proving it still works.
