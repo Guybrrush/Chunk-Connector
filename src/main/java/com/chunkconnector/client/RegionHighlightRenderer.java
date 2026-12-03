@@ -1,17 +1,18 @@
 package com.chunkconnector.client;
 
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.SectionPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
@@ -21,6 +22,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import org.joml.Matrix4f;
@@ -147,26 +149,56 @@ public final class RegionHighlightRenderer {
     // toward the camera, which is the same thing vanilla does for its own coplanar overlays.
     private static final float BORDER_WIDTH = 1.0F / 16.0F;
 
+    // 1.21.5 REPLACED THE SHADER-STATE SYSTEM WITH RENDER PIPELINES, and this class is where the
+    // 1.21.3 jar died on 1.21.5: a NoSuchFieldError for POSITION_COLOR_SHADER raised in the static
+    // initialiser below, while FML was still registering the mod's event subscribers. Nothing of
+    // the mod's own had run yet.
+    //
+    // Most of the old CompositeState moved WHOLESALE into the pipeline: the shader pair, the
+    // blend function, the depth test, culling and the write masks are all pipeline state now, and
+    // the vertex format and draw mode went with them. What is left on CompositeState is the part
+    // that is not GPU pipeline state - the layering and the output target below.
+    //
     // Depth-tested, so terrain hides it. Depth WRITE is off, which is what lets the far side of a
     // region blend through the near side. No culling, because a boundary is looked at from both
-    // sides.
+    // sides. Those three sentences are the whole reason this pipeline exists, and they are the
+    // same three they were before; only where they are written down has changed.
+    //
+    // DEBUG_FILLED_SNIPPET supplies exactly what the old shards did - core/position_color for both
+    // shaders, BlendFunction.TRANSLUCENT, POSITION_COLOR and QUADS - and the builder's own
+    // defaults supply LEQUAL depth testing and colour writing, so only the two deviations are
+    // spelled out. The result is byte-for-byte the state vanilla's own DEBUG_STRUCTURE_QUADS
+    // builds, which is the closest thing vanilla has to this and a useful thing to compare
+    // against. It is rebuilt here rather than borrowed because a vanilla debug pipeline is free to
+    // change for vanilla's reasons, and this surface is the mod's only visual output.
+    private static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
+            .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+            .withLocation(ResourceLocation.fromNamespaceAndPath(
+                    ChunkConnector.MODID, "pipeline/region_surface"))
+            .withCull(false)
+            .withDepthWrite(false)
+            .build();
+
+    // Pipelines have to be handed to the client's pipeline compiler before anything draws with
+    // them; an unregistered one has no compiled program behind it. RegisterRenderPipelinesEvent
+    // fires on the mod bus, client side only, after vanilla's own are in - and this class is
+    // already an @EventBusSubscriber, so the listener costs one method.
+    @SubscribeEvent
+    public static void onRegisterPipelines(RegisterRenderPipelinesEvent event) {
+        event.registerPipeline(REGION_SURFACE_PIPELINE);
+    }
+
     private static final RenderType REGION_SURFACE = RenderType.create(
             ChunkConnector.MODID + "_region_surface",
-            DefaultVertexFormat.POSITION_COLOR,
-            VertexFormat.Mode.QUADS,
             1536,
             false,
             true,
+            REGION_SURFACE_PIPELINE,
             RenderType.CompositeState.builder()
-                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
-                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-                    .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     // Biased toward the camera, the way vanilla's own coplanar overlays are. The
                     // boundary is a pixel thick and runs alongside block faces, so at distance it
                     // would otherwise be within a depth buffer step of them.
                     .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
-                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                    .setCullState(RenderStateShard.NO_CULL)
                     .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
                     .createCompositeState(false));
 

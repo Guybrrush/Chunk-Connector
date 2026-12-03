@@ -1,9 +1,9 @@
 
 # Chunk Connector
 
-For Minecraft 1.21.3 / NeoForge.
+For Minecraft 1.21.5 / NeoForge.
 
-> **This is the 1.21.3 branch.** [`main`](../../tree/main) indexes every supported version.
+> **This is the 1.21.5 branch.** [`main`](../../tree/main) indexes every supported version.
 
 Link adjacent chunks together so they load, start running, and stop as one.
 

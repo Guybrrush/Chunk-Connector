@@ -2,6 +2,7 @@ package com.chunkconnector.region;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
@@ -9,7 +10,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.nbt.CompoundTag;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.world.level.ChunkPos;
 
 // One linked region: a contiguous set of chunks that load, start ticking, and stop together.
@@ -195,24 +199,40 @@ public class ChunkRegion {
         boundsKnown = true;
     }
 
-    public CompoundTag save() {
-        CompoundTag tag = new CompoundTag();
-        tag.putUUID("Id", id);
-        tag.putUUID("Owner", owner);
-        long[] packed = new long[chunks.size()];
-        int i = 0;
-        for (ChunkPos pos : chunks) {
-            packed[i++] = pos.toLong();
-        }
-        tag.putLongArray("Chunks", packed);
-        return tag;
-    }
-
-    public static ChunkRegion load(CompoundTag tag) {
-        ChunkRegion region = new ChunkRegion(tag.getUUID("Id"), tag.getUUID("Owner"));
-        for (long packed : tag.getLongArray("Chunks")) {
-            region.chunks.add(new ChunkPos(packed));
-        }
+    // Persistence is a CODEC from 1.21.5, because SavedData stopped having a save(CompoundTag)
+    // hook at all - see RegionStore. The hand-written NBT this replaces read and wrote the same
+    // three fields, and the format on disk is UNCHANGED, which is worth stating precisely because
+    // it is not obvious from the diff:
+    //
+    //   Id, Owner    `CompoundTag.putUUID` wrote `new IntArrayTag(UUIDUtil.uuidToIntArray(uuid))`.
+    //                UUIDUtil.CODEC is `Codec.INT_STREAM` over the same four ints, and NbtOps
+    //                turns an int stream into an IntArrayTag. Same bytes.
+    //   Chunks       `putLongArray` wrote a LongArrayTag. Codec.LONG_STREAM goes through
+    //                NbtOps.createLongList, which is `new LongArrayTag(data.toArray())`. Same
+    //                bytes, and still packed longs rather than ChunkPos.CODEC's [x, z] pairs,
+    //                which would have been a format change for no gain.
+    //
+    // So a world written by the 1.21.3 branch still loads here. That is the only reason this is a
+    // port rather than a migration, and it is checked rather than assumed: see testing/VERSIONS.md.
+    //
+    // The field names stay capitalised for the same reason. They are ugly by modern convention and
+    // changing them would silently orphan every existing region.
+    public static final Codec<ChunkRegion> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            UUIDUtil.CODEC.fieldOf("Id").forGetter(ChunkRegion::id),
+            UUIDUtil.CODEC.fieldOf("Owner").forGetter(ChunkRegion::owner),
+            Codec.LONG_STREAM.fieldOf("Chunks").forGetter(region -> {
+                long[] packed = new long[region.chunks.size()];
+                int i = 0;
+                for (ChunkPos pos : region.chunks) {
+                    packed[i++] = pos.toLong();
+                }
+                return Arrays.stream(packed);
+            })
+    ).apply(instance, (id, owner, packed) -> {
+        // Populates `chunks` directly rather than through add(), exactly as create() does, so the
+        // lazily-computed bounding box starts unknown instead of starting wrong.
+        ChunkRegion region = new ChunkRegion(id, owner);
+        packed.forEach(value -> region.chunks.add(new ChunkPos(value)));
         return region;
-    }
+    }));
 }

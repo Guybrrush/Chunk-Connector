@@ -11,13 +11,12 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import com.mojang.serialization.Codec;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 // Every region in one dimension, persisted with that dimension's save data.
 //
@@ -25,16 +24,55 @@ import net.minecraft.world.level.saveddata.SavedData;
 // STRUCTURALLY cannot span dimensions. There is no validation to write and no rule to enforce -
 // the storage shape makes the invalid state unrepresentable.
 public class RegionStore extends SavedData {
-    private static final String DATA_NAME = "chunkconnector_regions";
-
     private final Map<UUID, ChunkRegion> regions = new HashMap<>();
     // Chunk -> owning region. Derived from `regions`, never persisted - rebuilt on load so the two
     // can never disagree after a restart.
     private final Map<Long, UUID> byChunk = new HashMap<>();
 
+    // 1.21.5 replaced SavedData's save/load pair with a SavedDataType: an id, a constructor for
+    // when there is nothing on disk, and a Codec. The abstract `save(CompoundTag, Provider)` that
+    // used to be overridden below is simply gone, which is why this is a rewrite rather than an
+    // adjustment - there is no NBT hook left to adapt.
+    //
+    // The id string is the same "chunkconnector_regions" that was passed to computeIfAbsent
+    // before, and it is the file name under <world>/data, so it is load-bearing for existing
+    // saves.
+    //
+    // DECODING GOES THROUGH addRegion RATHER THAN POPULATING THE MAPS. The chunk index is derived
+    // state and addRegion is the one place that keeps it in step; a codec that filled `regions`
+    // directly would load a world whose index was empty, so regionAt would return null for every
+    // chunk and every region would look unowned. The old load() built both maps by hand and had
+    // to be read alongside addRegion to check they agreed.
+    public static final Codec<RegionStore> CODEC = ChunkRegion.CODEC.listOf()
+            .optionalFieldOf("Regions", List.of())
+            .xmap(RegionStore::fromList, RegionStore::toList)
+            .codec();
+
+    public static final SavedDataType<RegionStore> TYPE =
+            new SavedDataType<>("chunkconnector_regions", RegionStore::new, CODEC);
+
+    private static RegionStore fromList(List<ChunkRegion> loaded) {
+        RegionStore store = new RegionStore();
+        for (ChunkRegion region : loaded) {
+            // Discard rather than trust: an empty region is meaningless and would otherwise sit in
+            // the index forever. Validating on load is cheaper than defending against it everywhere.
+            if (region.isEmpty()) {
+                continue;
+            }
+            store.addRegion(region);
+        }
+        // addRegion calls setDirty, which is wrong for a store that was just read off disk: it
+        // would rewrite the file on the next save for no reason. Decoding is not a mutation.
+        store.setDirty(false);
+        return store;
+    }
+
+    private List<ChunkRegion> toList() {
+        return List.copyOf(regions.values());
+    }
+
     public static RegionStore get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(RegionStore::new, RegionStore::load), DATA_NAME);
+        return level.getDataStorage().computeIfAbsent(TYPE);
     }
 
     // A read-only VIEW, not a copy. RegionActivator walks this once per level per tick, so the
@@ -118,31 +156,4 @@ public class RegionStore extends SavedData {
         return result;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-        ListTag list = new ListTag();
-        for (ChunkRegion region : regions.values()) {
-            list.add(region.save());
-        }
-        tag.put("Regions", list);
-        return tag;
-    }
-
-    public static RegionStore load(CompoundTag tag, HolderLookup.Provider registries) {
-        RegionStore store = new RegionStore();
-        ListTag list = tag.getList("Regions", Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size(); i++) {
-            ChunkRegion region = ChunkRegion.load(list.getCompound(i));
-            // Discard rather than trust: an empty region is meaningless and would otherwise sit in
-            // the index forever. Validating on load is cheaper than defending against it everywhere.
-            if (region.isEmpty()) {
-                continue;
-            }
-            store.regions.put(region.id(), region);
-            for (ChunkPos pos : region.chunks()) {
-                store.byChunk.put(pos.toLong(), region.id());
-            }
-        }
-        return store;
-    }
 }

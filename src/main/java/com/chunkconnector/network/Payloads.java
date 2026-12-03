@@ -31,6 +31,12 @@ import com.chunkconnector.admin.AdminService;
 // branch does not claim 1.21, so deleting it would not break anything here - but the line would
 // then differ from the 1.21.1 branch, where deleting it silently drops 1.21 support, and a
 // divergence that small is exactly the kind that gets merged the wrong way.
+//
+// By 1.21.5 the real annotation has only `value` and `modid` - `bus` survives as a compatibility
+// shim, and AutomaticEventSubscriber picks the bus per METHOD by testing the event for
+// IModBusEvent. So this line is now purely decorative, still compiles with a deprecation warning,
+// and will stop compiling on whichever version drops the shim. That is the rung to delete it on,
+// and at that point the 1.21 branches will be far enough behind for the divergence not to matter.
 @EventBusSubscriber(modid = ChunkConnector.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class Payloads {
 

@@ -38,9 +38,9 @@ like a source failure when it is not.
 | 1.20.6 | 20.6.144 | 26 errors | `AdminActionPayload` |
 | 1.21 | 21.0.167 | compiles | |
 | 1.21.1 | 21.1.268 | compiles | |
-| **1.21.3** | 21.3.100 | 6 errors | `AdminService:77` — no suitable method |
-| **1.21.4** | 21.4.161 | 6 errors | `AdminService:77` — same |
-| 1.21.5 | 21.5.101 | 40 errors | `RegionActivator:90` — `TicketType` reworked |
+| 1.21.3 | 21.3.100 | 6 errors | `AdminService:77` — no suitable method |
+| 1.21.4 | 21.4.161 | 6 errors | `AdminService:77` — same |
+| **1.21.5** | 21.5.101 | 40 errors | `RegionActivator:90` — `TicketType` reworked |
 | 1.21.8 | 21.8.57 | 60 errors | `RegionActivator:90` |
 | 1.21.10 | 21.10.64 | 74 errors | `RegionActivator:90` |
 | 1.21.11 | 21.11.48 | 142 errors | `AdminActionPayload` |
@@ -60,6 +60,34 @@ column as "there is work in here", not as a diagnosis.
 The error counts are not a difficulty ranking either. 1.21.5's 40 are one change — `TicketType`
 stopped being generic — hit forty times.
 
+**And the counts go stale the moment a port lands.** Every number above was measured against the
+*1.21.1 branch's* source. Compiling the ported 1.21.3 source against 1.21.5 gave **17** errors,
+not 40, because the 1.21.3 and 1.21.4 work had already fixed several of them. Two of those 17
+clusters the probe had never mentioned at all — the NBT accessors returning `Optional`, and
+`Item.appendHoverText` — since the probe only ever reported the first error per file.
+
+So the table is a map drawn from one starting point. It says where work is, not how much is left
+from where the climb has actually reached.
+
+### A fourth question, found at 1.21.8
+
+The three above are all about symbols: does the name exist, at compile time or at run time.
+1.21.8 fails this branch's jar in a way none of them would catch.
+
+```
+Cannot register listeners for abstract class
+net.neoforged.neoforge.client.event.RenderLevelStageEvent.
+Register a listener to one of its subclasses instead!
+```
+
+Every symbol resolves. `RenderLevelStageEvent` exists, the method signature is unchanged, the
+class loads. What changed is a **runtime contract**: the event became abstract, and NeoForge now
+refuses a listener registered against it rather than against a concrete subclass. The jar is
+rejected during subscriber registration, before any of the mod's own code runs — the same point
+in startup where 1.21.5 rejected the 1.21.3 jar, but for a reason of a completely different kind.
+
+A compile probe cannot see this, because the old spelling still compiles.
+
 ## Run results
 
 The jar built on **this** branch, with `minecraft_version_range` widened while probing so the
@@ -71,33 +99,75 @@ nothing — and on this rung the control was not a formality. See "the instrumen
 
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
-| 1.21.3 | 21.3.100 | yes | 9/9 | 7/7 | 14/14 |
-| 1.21.4 | 21.4.161 | yes, with the item model definition | 9/9 | 7/7 | 14/14 |
-| 1.21.5 | 21.5.101 | **no** — `NoSuchFieldError: POSITION_COLOR_SHADER` | | | |
+| 1.21.5 | 21.5.101 | yes | 9/9 | 7/7 | 14/14 |
+| 1.21.8 | 21.8.57 | **no** — `RenderLevelStageEvent` is abstract now | | | |
 
-**This branch supports `[1.21.3,1.21.4]`.** For 1.21 and 1.21.1 see the `1.21.1-neoforge` branch.
-1.21.2 has no stable NeoForge at all, so the boundary between the two branches is clean.
+**This branch supports `[1.21.5]` exactly, and the boundary is clean on both sides.** NeoForge
+never shipped a stable 1.21.6 or 1.21.7 — the release lines go 21.5 straight to 21.8 — so there
+is no version between this branch and the next one to argue about. The same thing happened at
+1.21.2, below the `1.21.3-neoforge` branch.
 
-### What 1.21.3 needed
+For 1.21.3 and 1.21.4 see `1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`.
 
-Two compile errors and two data files, none of which overlap.
+### What 1.21.5 needed
 
-**`AdminService` — the teleport.** The six-argument `teleportTo(level, x, y, z, yaw, pitch)` is
-gone. Its replacement takes a set of axes to treat as relative, so an empty set means absolute,
-and a trailing flag for resetting the camera. Dismounting moved inside the call.
+Seventeen compile errors in five files, which came down to four unrelated changes plus a tooltip
+signature. No data or asset changes at all this time — the recipe schema and the item model
+definition added for 1.21.4 both carried over untouched.
 
-**`RegionHighlightRenderer` — the build-height bounds.** `getMinBuildHeight()` and
-`getMaxBuildHeight()` became `getMinY()` and `getMaxY()`, and the second is **not** a rename: the
-old one was exclusive and the new one is the highest block itself. The curtain needs the old
-value, so the port reads `getMaxY() + 1`. A straight rename would have left the curtain a block
-short of the build limit, and nothing would have reported it.
+**`RegionHighlightRenderer` — the render pipeline.** This is the one that stopped the jar. 1.21.5
+replaced the shader-state system with pipelines, and most of the old `CompositeState` moved
+wholesale into one: the shader pair, blend function, depth test, culling, write masks, vertex
+format and draw mode. What stays on `CompositeState` is the part that is not GPU state — the
+layering and output target. The pipeline is built from vanilla's `DEBUG_FILLED_SNIPPET` plus the
+two deviations the curtain needs, `withCull(false)` and `withDepthWrite(false)`, and has to be
+handed to NeoForge through `RegisterRenderPipelinesEvent` or it has no compiled program behind it.
 
-**The crafting recipe.** From 1.21.2, `Ingredient` reads a `HolderSet`, which accepts a bare item
-id, a `#tag`, or a list. The old `{"item": "minecraft:paper"}` object parses as an empty set and
-is rejected with `List is too short: 0`. The recipe is then simply absent.
+**`RegionActivator` — the ticket rework.** `TicketType` stopped being generic and became a
+*registry object*: a record of timeout, persistence and `TicketUse`, registered through a
+`DeferredRegister`. `addRegionTicket(type, pos, distance, value)` became
+`addTicketWithRadius(type, pos, radius)`.
 
-**The item model definition**, needed for 1.21.4 but added here, since 1.21.3 ignores the
-directory entirely and one file covering both beats a second branch.
+The arithmetic is unchanged — `addTicketWithRadius` computes `ChunkLevel.byStatus(FULL) - radius`,
+which is exactly what "distance" meant before — so radius 0 and radius 2 still mean level 33 and
+level 31, and the whole mechanism argument in `RegionActivator`'s class comment survives intact.
+The ticket's `value` argument is gone, and nothing is lost with it: tickets now live in a per-chunk
+list and are deduplicated by type and level, which is what the value and its comparator existed to
+do.
+
+1.21.5 also split ticket bookkeeping into a loading tracker and a simulation tracker, so
+"load but do not simulate" is now *declarable* through `TicketUse.LOADING` rather than something
+you get by choosing the right level. That makes a two-ticket-type design look like the intended
+way to express WARMING and ACTIVE. The mod deliberately does not use it — both phases share one
+`LOADING_AND_SIMULATION` type — and the reasoning is written out in `RegionActivator`. Briefly: the
+two designs produce the same chunk states, and the single-type one keeps the atomic promotion a
+matter of re-minimising one list rather than two trackers converging.
+
+**`RegionStore` and `ChunkRegion` — SavedData became codec-based.** The `save(CompoundTag,
+Provider)` hook is gone entirely; a `SavedData` is now declared by a `SavedDataType` holding an id,
+a constructor and a `Codec`. This is a rewrite rather than an adjustment, and it is the change with
+the most room to go quietly wrong, so two things about it are worth stating:
+
+- **The on-disk format is unchanged.** `putUUID` wrote an `IntArrayTag` of four ints and
+  `UUIDUtil.CODEC` is `Codec.INT_STREAM` over the same four; `putLongArray` wrote a `LongArrayTag`
+  and `Codec.LONG_STREAM` goes through `NbtOps.createLongList`, which builds one. The field names
+  and the save-file id are kept for the same reason. A world written by the 1.21.3 branch still
+  loads here.
+- **Decoding goes through `addRegion`, not straight into the maps.** The chunk index is derived
+  state, and a codec that filled `regions` directly would load a world where `regionAt` returned
+  null for every chunk — every region present in the admin panel and none of them owning anything.
+
+**`ChunkLinkerItem.appendHoverText`** takes a `Consumer<Component>` instead of a `List`, plus a
+`TooltipDisplay`. The tooltip lines are the item's own instructions rather than the display of a
+data component, so nothing in `TooltipDisplay` applies to them.
+
+**Not needed, though the warning says otherwise.** `@EventBusSubscriber`'s `bus` argument is
+deprecated for removal, and by 1.21.5 the real annotation has only `value` and `modid` — `bus`
+survives as a compatibility shim. `AutomaticEventSubscriber` now picks the bus **per method** by
+testing the event for `IModBusEvent`, which is why `RegionHighlightRenderer` can hold both a
+game-bus render listener and a mod-bus pipeline listener. The argument is still passed in
+`Payloads` so the line does not drift from the 1.21.1 branch, where deleting it would silently
+drop 1.21 support.
 
 ### Why the loop passed a build that could not be played
 
@@ -123,37 +193,26 @@ starts from the spec of the version under test. The assertion itself was left al
 know which warnings are furniture, and the moment it starts knowing is the moment it stops
 catching things.
 
-### Why 1.21.4 needed a file rather than a port
-
-The same six compile errors as 1.21.3, fixed by the same two edits, so no new Java at all. What it
-needed was `assets/chunkconnector/items/chunk_linker.json`.
-
-From 1.21.4 an item no longer picks up `models/item/<id>.json` by name. It needs a model
-*definition* naming the model to use, and without one the game logs `No model loaded for default
-item ID` and draws the missing-texture cube. Everything below 1.21.4 ignores the directory, so the
-file is inert there.
-
-### Why 1.21.5 fails
+### Why 1.21.8 fails
 
 ```
 Failed to register automatic subscribers. ModID: chunkconnector
-java.lang.NoSuchFieldError: Class net.minecraft.client.renderer.RenderStateShard does not have
-member field 'RenderStateShard$ShaderStateShard POSITION_COLOR_SHADER'
-	at com.chunkconnector.client.RegionHighlightRenderer.<clinit>(RegionHighlightRenderer.java:160)
+java.lang.IllegalArgumentException: Cannot register listeners for abstract class
+net.neoforged.neoforge.client.event.RenderLevelStageEvent.
+Register a listener to one of its subclasses instead!
 ```
 
-1.21.5 replaced the shader-state system with render pipelines, and the named shader shards went
-with it. This is in a **static initialiser**, so it fires while FML is still registering the mod's
-event subscribers, before any of the mod's own code has run. Everything afterwards is NeoForge
-refusing to send events to a broken mod.
+`RenderLevelStageEvent` is a concrete class at 1.21.5, carrying a `Stage` field that a listener
+checks at the top of the method. At 1.21.8 it is abstract with a concrete subclass per stage, and
+the stage check is replaced by subscribing to `RenderLevelStageEvent.AfterParticles` directly.
 
-Note what the probe said about this version: 40 errors, first at `RegionActivator:90`, the
-`TicketType` rework. That work is real and still waiting, but it is not what stops the jar. The
-renderer does, and it does so first.
+**The two spellings do not overlap**, which is what forces a new branch rather than a shared
+file: the subclass does not exist at 1.21.5, and the bare class is rejected at 1.21.8. This is
+unlike the item model definition at 1.21.4, which earlier versions simply ignored.
 
-So the next branch has two jobs, in this order: the render pipeline rewrite, then the ticket
-rework — which touches how the mod holds chunks, the mod's entire job, and is a design decision
-rather than a port.
+So the next branch's first job is that listener. What follows it is unknown — the compile probe's
+60 errors for 1.21.8 were measured against the 1.21.1 source and are stale by three ports, and in
+any case this failure is of a kind the probe cannot see at all.
 
 ### The instrument broke first
 
@@ -175,6 +234,26 @@ after the harness had already replied "creating".
 
 Had the mod been installed for that run, the obvious reading would have been that the mod broke
 world loading on 1.21.3. It did not; the measuring device did.
+
+**And it broke again at 1.21.5**, in a way worth recording because the control run *missed* it.
+
+`Inventory.selected` was a public field up to 1.21.4 and the harness assigned it directly. At
+1.21.5 the field is private, behind `setSelectedSlot`/`getSelectedItem`. Making a public field
+private is not a compile error for an already-built jar — it is an `IllegalAccessError` thrown at
+the call — so the harness loaded fine and failed only when `hold` was used.
+
+The control run should have caught it and did not, for an embarrassing reason: the control sent
+`hold minecraft:stone`, which is not what `hold` takes. The harness correctly answered *"hold
+needs a hotbar slot, 0-8"*, the refusal was read as the verb working, and the real failure waited
+for the mod's own loading pass to find it.
+
+The lesson is narrow and worth having: **a verb that refuses bad input has not been tested.** A
+control has to drive each verb the way the passes drive it — `hold 0`, not `hold <an item>` — or
+it only proves the argument parsing works, which is the part that never breaks across versions.
+
+Both fixes live in `Compat.java`, and both were then re-checked on 1.21.1, where the field path
+is the one that runs. That re-check is not optional: the whole premise of one harness jar is that
+a change made for a new version does not quietly break an old one.
 
 The harness is therefore **one jar for every version**, with the handful of genuine differences
 confined to `Compat.java`, rather than a branch per version. Two reasons. A rebuilt-per-version

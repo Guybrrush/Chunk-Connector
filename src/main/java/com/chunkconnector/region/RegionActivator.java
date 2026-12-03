@@ -1,6 +1,5 @@
 package com.chunkconnector.region;
 
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -16,33 +15,50 @@ import net.minecraft.world.level.Level;
 
 import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.Config;
+import com.chunkconnector.Registration;
 
 // Brings regions up and puts them back down, and is where this mod earns its existence.
 //
-// THE TWO TICKET DISTANCES ARE THE WHOLE MECHANISM. DistanceManager computes a ticket's level as
-// `ChunkLevel.byStatus(FullChunkStatus.FULL) - distance`, and ChunkLevel's own constants are
+// THE TWO TICKET RADII ARE THE WHOLE MECHANISM. TicketStorage computes a ticket's level as
+// `ChunkLevel.byStatus(FullChunkStatus.FULL) - radius`, and ChunkLevel's own constants are
 // FULL=33, BLOCK_TICKING=32, ENTITY_TICKING=31. So:
 //
-//     distance 0  ->  level 33  ->  FULL           loaded, ticks NOTHING
-//     distance 2  ->  level 31  ->  ENTITY_TICKING loaded, ticks block entities AND entities
+//     radius 0  ->  level 33  ->  FULL           loaded, ticks NOTHING
+//     radius 2  ->  level 31  ->  ENTITY_TICKING loaded, ticks block entities AND entities
 //
 // That first state is the valuable one: vanilla already has a first-class "loaded but completely
 // inert" chunk, which is in fact the very state that causes the desync bug when a machine ends up
 // straddling it. Rather than inventing tick suppression - which would mean mixing into tick loops,
 // precisely where performance mods live - this mod borrows that state deliberately.
 //
-// The sequence is therefore: hold every chunk at distance 0 until all of them are present, then
-// promote the lot to distance 2 in ONE tick. Ticket level changes are resolved in a single update
+// The sequence is therefore: hold every chunk at radius 0 until all of them are present, then
+// promote the lot to radius 2 in ONE tick. Ticket level changes are resolved in a single update
 // pass, so every chunk begins ticking on the same tick. Release works the same way in reverse, so
 // they stop together too.
 //
-// GETTING distance WRONG IS THE TRAP. A distance-0 ticket alone would load the chunks and leave
+// GETTING radius WRONG IS THE TRAP. A radius-0 ticket alone would load the chunks and leave
 // them inert forever - faithfully reproducing the exact bug this mod exists to prevent, while
 // looking like it was working.
 //
+// ONE TICKET TYPE, TWO RADII - NOT TWO TYPES. 1.21.5 split ticket bookkeeping into a loading
+// tracker and a simulation tracker, and TicketType.TicketUse now says which of them a type feeds.
+// That makes "load but do not simulate" declarable, so registering a LOADING-only type for the
+// inert phase looks like the intended way to express WARMING. It is not used here, deliberately.
+//
+// A LOADING-only ticket and a radius-0 LOADING_AND_SIMULATION ticket produce the same thing - a
+// chunk at level 33, which ChunkLevel.fullStatus calls FULL and which therefore ticks nothing
+// either way - so the two phases would gain no behavioural difference from the split. What they
+// would lose is the atomic promotion. With one type, the removal and the addition below are the
+// same type at different levels, and getTicketLevelAt recomputes the minimum over the chunk's
+// ticket list in one pass; with two types the inert ticket would have to be dropped from the
+// loading tracker while the active one entered both trackers, which is two trackers converging on
+// a state rather than one list being re-minimised. The single-type version is the one whose
+// one-tick guarantee can be reasoned about, so it stays until there is a reason it cannot.
+//
 // TICKET LEVELS PROPAGATE, which shapes the whole edge of a region. ChunkTracker spreads a level
 // to all eight neighbours at level+1 and outward from there; that is how vanilla turns a single
-// PLAYER ticket into a full simulation-distance disc. So a member at level 31 unavoidably leaves:
+// PLAYER ticket into a full simulation-distance disc. Both the loading and the simulation tracker
+// are ChunkTrackers, so both still propagate. So a member at level 31 unavoidably leaves:
 //
 //     member           31  entity ticking
 //     one chunk out    32  BLOCK_TICKING - block entities there DO tick
@@ -54,7 +70,7 @@ import com.chunkconnector.Config;
 // consequence players actually meet is this: UNLINKING A CHUNK THAT STILL BORDERS THE REGION DOES
 // NOT STOP IT TICKING. It reads exactly like the mod ignoring the edit, so RegionEditor says so.
 //
-// Dropping to distance 1 would buy a clean inert border - member 32, border 33 - at the cost of
+// Dropping to radius 1 would buy a clean inert border - member 32, border 33 - at the cost of
 // members never entity ticking. Scheduled block ticks would survive that, but every contraption in
 // motion is an entity, so Create's moving machines would freeze: the headline case. A border that
 // ticks is the cheaper compromise.
@@ -87,9 +103,6 @@ import com.chunkconnector.Config;
 // they are still loaded, and they promote back together. Treating an edit as an atomic restart of
 // the whole region is the intent; one tick is what it costs.
 public class RegionActivator {
-    private static final TicketType<ChunkPos> TICKET =
-            TicketType.create("chunkconnector:region", Comparator.comparingLong(ChunkPos::toLong));
-
     private static final int INERT = 0;
     private static final int TICKING = 2;
 
@@ -172,10 +185,12 @@ public class RegionActivator {
                         //    superseded by the addition's lower one before anything reads it. The
                         //    chunk goes 33 -> 31 in one step and never shows an intermediate.
                         // 2. runAllUpdates resolves the whole queue in one synchronous pass -
-                        //    tickingTicketsTracker.runAllUpdates() first, then
-                        //    ticketTracker.runDistanceUpdates(Integer.MAX_VALUE), an unbounded
-                        //    budget. Every member's level flips inside that one call, and
-                        //    ServerChunkCache.tick runs it before it ticks anything.
+                        //    simulationChunkTracker.runAllUpdates() first, then
+                        //    loadingChunkTracker.runDistanceUpdates(Integer.MAX_VALUE), an
+                        //    unbounded budget. Every member's level flips inside that one call,
+                        //    and ServerChunkCache.tick runs it before it ticks anything. (These
+                        //    two were tickingTicketsTracker and ticketTracker before 1.21.5; the
+                        //    split is the same, and so is the ordering this depends on.)
                         // 3. What gates a chunk's contents is only that level. Block entity
                         //    tickers and tick containers are registered when a chunk reaches FULL
                         //    (ChunkStatusTasks), which is during WARMING - so by now every member
@@ -265,13 +280,25 @@ public class RegionActivator {
         return states.computeIfAbsent(level.dimension(), key -> new HashMap<>());
     }
 
-    private void applyTickets(ServerLevel level, ChunkRegion region, int distance, boolean add) {
+    // The 1.21.5 call takes no value argument, where addRegionTicket used to take the ChunkPos
+    // twice - once as the position and once as the ticket's own value. Nothing is lost: tickets
+    // are now held in a map keyed by chunk, and within a chunk two tickets are the same ticket
+    // when their type and level match (TicketStorage.isTicketSameTypeAndLevel). The value existed
+    // to tell one region ticket from another on the same chunk, and the per-chunk list does that
+    // now. The comparator that came with it is gone for the same reason.
+    //
+    // Which also means removal is by VALUE, not by identity: removeTicketWithRadius builds a
+    // throwaway Ticket with the same type and radius and removes whatever matches it. So the
+    // radius passed here has to be the one the ticket was added with, which is why the state
+    // machine records WARMING and ACTIVE separately rather than inferring the radius.
+    private void applyTickets(ServerLevel level, ChunkRegion region, int radius, boolean add) {
         ServerChunkCache source = level.getChunkSource();
+        TicketType ticket = Registration.REGION_TICKET.get();
         for (ChunkPos pos : region.chunks()) {
             if (add) {
-                source.addRegionTicket(TICKET, pos, distance, pos);
+                source.addTicketWithRadius(ticket, pos, radius);
             } else {
-                source.removeRegionTicket(TICKET, pos, distance, pos);
+                source.removeTicketWithRadius(ticket, pos, radius);
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.chunkconnector;
 
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -9,6 +11,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -16,6 +19,38 @@ import com.chunkconnector.item.ChunkLinkerItem;
 
 public class Registration {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ChunkConnector.MODID);
+
+    // TicketType became a REGISTRY OBJECT at 1.21.5, where it used to be something a mod made for
+    // itself with `TicketType.create(name, comparator)`. It is now a record describing what a
+    // ticket MEANS - how long it lasts, whether it survives a restart, and whether it contributes
+    // to loading, to simulation, or to both - and it lives in a registry so the F3 chunk debug
+    // screen can name it and so vanilla's ticket codec can write it down.
+    //
+    // The three arguments, each decided rather than copied:
+    //
+    //   NO_TIMEOUT, because RegionActivator decides when a region stands down, by measuring where
+    //   players are. A timeout would expire tickets underneath that state machine, which would
+    //   then believe it still held chunks it had quietly lost - and the symptom would be a region
+    //   that reports ACTIVE while nothing in it runs.
+    //
+    //   persist = false, because the activator re-derives every ticket from RegionStore on the
+    //   first tick after load. Persisted tickets would be a SECOND copy of that truth, written by
+    //   vanilla into its own save file, and the two would disagree the first time a world was
+    //   opened with this mod absent and then put back. It also keeps the mod out of the ticket
+    //   codec entirely: TicketStorage.packTickets only writes tickets whose type persists, so an
+    //   unregistered or renamed type can never strand a save file.
+    //
+    //   LOADING_AND_SIMULATION, which is NOT a claim that every region simulates. The use declares
+    //   what this type of ticket is ALLOWED to contribute to; the ticket's own level still decides
+    //   what actually happens, and the inert phase works by holding a level that simulates
+    //   nothing. See RegionActivator for why both phases share one type rather than splitting into
+    //   a LOADING type and a LOADING_AND_SIMULATION one, which is the obvious-looking alternative.
+    private static final DeferredRegister<TicketType> TICKET_TYPES =
+            DeferredRegister.create(Registries.TICKET_TYPE, ChunkConnector.MODID);
+
+    public static final DeferredHolder<TicketType, TicketType> REGION_TICKET =
+            TICKET_TYPES.register("region", () -> new TicketType(
+                    TicketType.NO_TIMEOUT, false, TicketType.TicketUse.LOADING_AND_SIMULATION));
 
     // Four times the usual arm's length while the Connector is held.
     //
@@ -65,6 +100,7 @@ public class Registration {
 
     public static void register(IEventBus modEventBus) {
         ITEMS.register(modEventBus);
+        TICKET_TYPES.register(modEventBus);
         modEventBus.addListener(Registration::addCreative);
     }
 
