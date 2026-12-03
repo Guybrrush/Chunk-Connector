@@ -12,6 +12,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -31,10 +33,24 @@ import com.chunkconnector.region.RegionStore;
 // ever opened. So the gate lives here, on each action, rather than on the way in.
 public final class AdminService {
 
-    private static final int PERMISSION = 2;
+    // 1.21.11 REPLACED NUMERIC OP LEVELS WITH NAMED PERMISSIONS, and this is the one place in the
+    // port where the two models have to be reconciled rather than renamed.
+    //
+    // `hasPermissions(2)` asked "is this player at op level 2 or above". The levels still exist as
+    // `PermissionLevel` — ALL(0), MODERATORS(1), GAMEMASTERS(2), ADMINS(3), OWNERS(4) — but a
+    // player now carries a `PermissionSet` and is asked about a named `Permission` instead.
+    // `Permissions.COMMANDS_GAMEMASTER` is `new Permission.HasCommandLevel(GAMEMASTERS)`, so it
+    // is the *same* question, still satisfied by level 2 and above and by nothing below it.
+    //
+    // The tempting alternative is to mint a `Permission.Atom` of this mod's own, so a server could
+    // grant region administration without granting /gamemode. That is a better model and it is
+    // deliberately not taken here: it would mean this branch gates on something no other branch
+    // has, so the same server config would behave differently on 1.21.10 and 1.21.11. A port
+    // keeps the behaviour; changing who may administer regions is a feature.
+    private static final Permission PERMISSION = Permissions.COMMANDS_GAMEMASTER;
 
     public static boolean mayUse(ServerPlayer player) {
-        return player.hasPermissions(PERMISSION);
+        return player.permissions().hasPermission(PERMISSION);
     }
 
     public static void open(ServerPlayer player) {
@@ -84,7 +100,7 @@ public final class AdminService {
                 Set.of(), player.getYRot(), player.getXRot(), true);
         player.sendSystemMessage(Component.literal("Teleported to "
                         + RegionEditor.resolveName(located.level(), located.region().owner())
-                        + "'s region in " + located.level().dimension().location())
+                        + "'s region in " + located.level().dimension().identifier())
                 .withStyle(ChatFormatting.GRAY));
         // Closed, not refreshed. The client shuts the panel when it asks to be moved, and a
         // refresh would have the server open it straight back up over wherever it just landed.
@@ -109,7 +125,7 @@ public final class AdminService {
         RegionSync.sendToAll(level);
 
         player.sendSystemMessage(Component.literal(
-                        "Removed " + owner + "'s " + size + " chunk region in " + level.dimension().location())
+                        "Removed " + owner + "'s " + size + " chunk region in " + level.dimension().identifier())
                 .withStyle(ChatFormatting.GRAY));
         send(player, true);
     }
@@ -127,7 +143,7 @@ public final class AdminService {
                         region.id(),
                         region.owner(),
                         RegionEditor.resolveName(level, region.owner()),
-                        level.dimension().location(),
+                        level.dimension().identifier(),
                         region.size(),
                         anchor.x,
                         anchor.z,

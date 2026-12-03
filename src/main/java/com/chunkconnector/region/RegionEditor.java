@@ -5,11 +5,15 @@ import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.server.players.NameAndId;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.ChunkPos;
@@ -25,15 +29,27 @@ import com.chunkconnector.network.RegionSync;
 // normally. Each one says what happened and, where it matters, who to ask.
 public class RegionEditor {
 
+    // "Is this player an operator", which up to 1.21.10 was `hasPermissions(2)`.
+    //
+    // 1.21.11 replaced numeric op levels with named permissions. The levels survive as
+    // `PermissionLevel`, and `Permissions.COMMANDS_GAMEMASTER` is defined as
+    // `HasCommandLevel(GAMEMASTERS)` — level 2 — so this asks exactly what the old call asked.
+    // Named once here because the two public methods below must not be able to drift apart, and
+    // because AdminService gates on the same permission for the same reason; see the longer note
+    // there for why this mod does not mint a permission of its own yet.
+    private static boolean isOp(ServerPlayer player) {
+        return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+    }
+
     public static boolean mayCreate(ServerPlayer player) {
         return switch (Config.ACCESS_MODE.get()) {
             case EVERYONE, OWNER -> true;
-            case OPS_ONLY -> player.hasPermissions(2);
+            case OPS_ONLY -> isOp(player);
         };
     }
 
     public static boolean mayRemove(ServerPlayer player, ChunkRegion region) {
-        if (player.hasPermissions(2)) {
+        if (isOp(player)) {
             return true;
         }
         return switch (Config.ACCESS_MODE.get()) {
@@ -143,7 +159,7 @@ public class RegionEditor {
         //
         // One sound per click, including a merge. The action bar already says a merge happened, and
         // a second noise layered on the same click would read as two separate events.
-        player.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
+        notifySound(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.6F, 1.0F);
     }
 
     public static void unlink(ServerLevel level, ServerPlayer player, ChunkPos pos, RegionActivator activator) {
@@ -175,7 +191,7 @@ public class RegionEditor {
             }
             inform(player, Component.literal("Split into " + result.size() + " regions"));
         }
-        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 0.5F, 1.0F);
+        notifySound(player, SoundEvents.AMETHYST_BLOCK_BREAK, 0.5F, 1.0F);
     }
 
     // Everything one player has linked, counted fresh, across every dimension.
@@ -246,11 +262,29 @@ public class RegionEditor {
     // told once lives on the Linker's tooltip, where it can be read deliberately.
     private static void refuse(ServerPlayer player, Component reason) {
         player.displayClientMessage(reason.copy().withStyle(ChatFormatting.RED), true);
-        player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.6F, 1.0F);
+        notifySound(player, SoundEvents.VILLAGER_NO, 0.6F, 1.0F);
     }
 
     private static void inform(ServerPlayer player, Component message) {
         player.displayClientMessage(message.copy().withStyle(ChatFormatting.GRAY), true);
+    }
+
+    // A sound only the player who clicked can hear.
+    //
+    // 1.21.11 removed `ServerPlayer.playNotifySound`, which is what the three call sites above
+    // used. This is that method's body, which is the point: the obvious substitute is
+    // `level.playSound(...)`, and it is wrong here. That broadcasts to everyone in earshot, so a
+    // second player standing nearby would hear the refusal buzz for a click they did not make.
+    // These sounds are the wand answering one person.
+    //
+    // Sent at the player's own position so the client does not attenuate it, and with a random
+    // seed per call, both exactly as the removed method did.
+    private static void notifySound(ServerPlayer player, SoundEvent sound, float volume, float pitch) {
+        player.connection.send(new ClientboundSoundPacket(
+                BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+                SoundSource.PLAYERS,
+                player.getX(), player.getY(), player.getZ(),
+                volume, pitch, player.getRandom().nextLong()));
     }
 
     private RegionEditor() {

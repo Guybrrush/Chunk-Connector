@@ -163,7 +163,25 @@ Send-Verb 'opt pauseonlostfocus false' | Out-Null
 # while changing nothing. The first run of this pass set /dh simdistance 4, believed it, and read a
 # 17x17 grid of solid entity-ticking - the player's own loading, measured and mistaken for the
 # region's border.
-Send-Verb 'opt simdistance 4' | Out-Null
+#
+# FIVE, NOT FOUR, AND THE REPLY IS CHECKED - because the same mistake happened a second time, one
+# layer further down, and went unnoticed for four versions.
+#
+# Minecraft's simulation distance has a minimum of 5. `OptionInstance.set` does not clamp an
+# illegal value; it logs one ERROR line and falls back to THE OPTION'S DEFAULT, which is 12. So
+# `opt simdistance 4` was setting simulation distance to 12 on every run of this pass, on every
+# version, while the harness - which echoed the requested value - answered `OK simdistance=4`.
+#
+# The pass still measured correctly, by luck rather than design: render distance 4 bounds what can
+# be loaded at all, so nothing 6 chunks out could tick whatever simulation distance said. The
+# guard below is what would have caught it had the luck gone the other way, and it is why the
+# results from those runs still stand.
+#
+# The harness now reports what the option actually holds and marks a refusal, so a future version
+# moving this floor again fails here instead of silently widening the test.
+$sim = Send-Verb 'opt simdistance 5'
+Check 'simulation distance was accepted, not silently defaulted' `
+    ($sim -match 'simdistance=5' -and $sim -notmatch 'REFUSED') "reply: $sim"
 Send-Verb 'opt renderdistance 4' | Out-Null
 Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 # 20, not 3. `cmd` returns when the command is sent, not when its effect has reached the client's

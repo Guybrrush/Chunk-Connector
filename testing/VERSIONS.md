@@ -42,8 +42,8 @@ like a source failure when it is not.
 | 1.21.4 | 21.4.161 | 6 errors | `AdminService:77` — same |
 | 1.21.5 | 21.5.101 | 40 errors | `RegionActivator:90` — `TicketType` reworked |
 | 1.21.8 | 21.8.57 | 60 errors | `RegionActivator:90` |
-| **1.21.10** | 21.10.64 | 74 errors | `RegionActivator:90` |
-| 1.21.11 | 21.11.48 | 142 errors | `AdminActionPayload` |
+| 1.21.10 | 21.10.64 | 74 errors | `RegionActivator:90` |
+| **1.21.11** | 21.11.48 | 142 errors | `AdminActionPayload` |
 | 26.1.2 | 26.1.2.130 | 101 errors | `AdminActionPayload` |
 | 26.2 | 26.2.0.95 | 101 errors | `AdminActionPayload` |
 | 26.3 | 26.3.0.119 | 101 errors | `AdminActionPayload` |
@@ -118,30 +118,32 @@ It cost the harness four shims. See "the instrument broke first".
 
 The jar built on **this** branch, with `minecraft_version_range` widened while probing so the
 loader will accept it, launched on each version through `../Version-Runner` and put through all
-three passes: `loading-pass.ps1` (9 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
+three passes: `loading-pass.ps1` (10 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
 
 A control run comes first every time, now as a script: `../Dev-Harness/control-pass.ps1`, run with
-the mod absent. If the instrument is broken, a failure higher up means nothing — and on the
-previous rung it found four breaks before the mod was installed, on this one four more. See "the
-instrument broke first".
+the mod absent. If the instrument is broken, a failure higher up means nothing — and it has now
+found instrument breaks on three consecutive rungs: four at 1.21.8, four at 1.21.10, five at
+1.21.11. See "the instrument broke first".
 
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
-| 1.21.10 | 21.10.64 | yes | 9/9 | 7/7 | 14/14 |
-| 1.21.11 | 21.11.48 | — | | | | 37 compile errors, see below |
+| 1.21.11 | 21.11.48 | yes | 10/10 | 7/7 | 14/14 |
 
-**This branch supports `[1.21.10]` exactly, and the boundary is clean on both sides.** NeoForge
-shipped no stable 1.21.9 — its release lines run 21.5, 21.8, 21.10, 21.11 — so there is no
-version between this branch and `1.21.8-neoforge` to argue about. The same thing happened at
-1.21.2 and 1.21.6/1.21.7, below the `1.21.3-neoforge` and `1.21.8-neoforge` branches.
+**This branch supports `[1.21.11]` exactly**, which is the top of the 1.21 line — 21.11 is
+NeoForge's last 1.21 release series, and above it the versioning changes to 26.x. The boundary
+below is clean: 21.10 is the branch underneath, with nothing between.
 
-For 1.21.8 see `1.21.8-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4,
-`1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`.
+For 1.21.10 see `1.21.10-neoforge`; for 1.21.8, `1.21.8-neoforge`; for 1.21.5,
+`1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
+`1.21.1-neoforge`.
 
 The screenshots were looked at, not just counted. The curtain renders correctly against real
-terrain — occluded by a hillside, depth and transparency intact — so the render pipeline
-registered at 1.21.5 survived 1.21.10's render-state refactor. The chunk-map overlay still draws
-two regions in distinct colours.
+terrain — occluded by the trees in front of it, blending over the terrain behind — so the
+`RenderSetup` migration preserved the state the old `CompositeState` was carrying. The chunk-map
+overlay still draws two regions in distinct colours.
+
+The client log was read too, which on this rung is how the oldest bug on this page was found.
+See "the test that had been asking for an illegal value".
 
 ### What 1.21.8 needed
 
@@ -281,19 +283,54 @@ The rest:
 | `RenderLevelStageEvent` lost `getCamera()` to the render-state refactor | `getLevelRenderState().cameraRenderState.pos` |
 | `GuiEventListener` replaced loose primitives with event records | `mouseClicked(MouseButtonEvent, boolean)` |
 
-### Why 1.21.11 fails
+### What 1.21.11 needed
 
-37 errors, and they are not about chunks at all. `net.minecraft.resources.ResourceLocation` moved
-package, taking 20 of them, and `RenderType`, `RenderStateShard` and `Util` moved with it. The
-permission API changed too: `ServerPlayer.hasPermissions(int)` and `CommandSourceStack
-.hasPermission(int)` are both gone, which touches every `AdminService` entry point and the
-command tree.
+37 errors, and almost none of them about chunks. The probe had said 142 and named
+`AdminActionPayload` as the first error — stale again, and misleading this time as well:
+`AdminActionPayload`'s errors here are all `ResourceLocation` imports, not the payload API the
+probe was pointing at.
 
-The probe had said 142 for 1.21.11 and named `AdminActionPayload` as the first error — stale
-again, and this time misleading as well: `AdminActionPayload`'s errors here are all
-`ResourceLocation` imports, not the payload API the probe was pointing at.
+**`ResourceLocation` was renamed `Identifier`**, which accounts for about twenty of the 37, plus
+`ResourceKey.location()` → `identifier()` and `FriendlyByteBuf.readResourceLocation()` →
+`readIdentifier()`. For source being ported this is find-and-replace. It is not harmless, though
+— see what it did to the harness below.
 
-That is a real porting job rather than a mechanical sweep, and it is the next branch's problem.
+**`RenderStateShard` finished dying.** At 1.21.5 the GPU state moved into `RenderPipeline` and
+`CompositeState` kept the remainder; at 1.21.11 the class is gone outright and its leftovers are
+named types in a new `client.renderer.rendertype` package:
+
+| 1.21.10 | 1.21.11 |
+|---|---|
+| `RenderStateShard.VIEW_OFFSET_Z_LAYERING` | `LayeringTransform.VIEW_OFFSET_Z_LAYERING` |
+| `RenderStateShard.ITEM_ENTITY_TARGET` | `OutputTarget.ITEM_ENTITY_TARGET` |
+| `RenderType.CompositeState` | `RenderSetup` |
+| `create(name, size, crumbling, sort, pipeline, state)` | `create(name, setup)` |
+
+`RenderType` and `Util` moved package in the same sweep. Every value the mod passes is unchanged;
+only where it is written down moved again.
+
+**Numeric op levels became named permissions**, and this is the one place where the port had a
+real decision in it. `hasPermissions(2)` and `source.hasPermission(2)` are both gone; a player
+now carries a `PermissionSet` and is asked about a named `Permission`. The levels survive as
+`PermissionLevel` — ALL(0), MODERATORS(1), GAMEMASTERS(2), ADMINS(3), OWNERS(4) — and
+`Permissions.COMMANDS_GAMEMASTER` is defined as `HasCommandLevel(GAMEMASTERS)`, so it asks
+exactly what the old call asked.
+
+The tempting alternative is for the mod to mint a `Permission.Atom` of its own, so a server could
+grant region administration without granting `/gamemode`. That is a better model and it is
+deliberately not taken: it would mean this branch gating on something no other branch has, so the
+same server config would behave differently on 1.21.10 and 1.21.11. A port keeps the behaviour.
+Changing who may administer regions is a feature, and belongs on its own.
+
+**`ServerPlayer.playNotifySound` was removed**, with no replacement. The obvious substitute is
+`level.playSound(...)` and it is wrong: that broadcasts to everyone in earshot, so a second player
+standing nearby would hear the refusal buzz for a click they did not make. These sounds are the
+wand answering one person. `RegionEditor` now sends the `ClientboundSoundPacket` the removed
+method used to send, to that player's connection only.
+
+One benign log entry survives the run, and it is NeoForge's own: `neoforge:custom_time_packet`
+arriving after `leave` has torn the client level down, NPEing inside
+`ClientPayloadHandler.handle`. No mod class appears anywhere in the trace.
 
 ### The instrument broke first
 
@@ -379,6 +416,45 @@ is used.
 Without the control pass these would have surfaced as fourteen admin-pass failures on a mod that
 was working perfectly, and the obvious reading would have been that the panel was broken.
 
+**At 1.21.11 it broke in five places, two of which it only found on the second try.**
+
+Three were predicted before the client was ever started, by checking every class the harness
+imports against the new version's sources rather than waiting to be surprised:
+
+| What | Shape |
+|---|---|
+| `GameRules` moved to `world.level.gamerules` | moved class |
+| `GraphicsStatus` → `GraphicsPreset`, and `graphicsMode()` → `graphicsPreset()` | renamed class *and* getter |
+| `source.hasPermission(2)` in the harness's own `/dh` command | removed method |
+
+The `GameRules` move is the instructive one, because **a moved class is worse than a renamed
+method**: it poisons every signature the type appears in. Fixing the `GameRules` constructor
+lookup alone would have left a `NoSuchMethodError` at `new LevelSettings(..., GameRules, ...)`,
+whose compiled descriptor still named the old package. The shim therefore does not keep a list of
+package names to try — it finds `LevelSettings`' seven-argument constructor and reads the
+`GameRules` class out of its own parameter types. Whatever package this version put it in, that
+is the class it wants.
+
+Two more only appeared when the control pass ran, and both came from the `ResourceLocation`
+rename reaching into **return types**:
+
+- `ResourceKey.location()` → `identifier()`. An ordinary rename, two names.
+- `Registry.getKey(T)` kept its name and its one argument, and changed only what it returns.
+  That is the `getGuiScale()` shape from 1.21.8 exactly: the compiled call asks for
+  `(Ljava/lang/Object;)Lnet/minecraft/resources/ResourceLocation;`, 1.21.11 offers only
+  `...Identifier;`, and it fails with a `NoSuchMethodError` naming a method that is plainly still
+  there.
+
+**And the control pass reported one of its own five failures as a pass.** The check for a screen
+being open was written as "`status` does not contain `screen=none`". `status` was answering
+`ERR java.lang.NoSuchMethodError: ...ResourceKey.location()`, which does not contain
+`screen=none` either, so the negative match was satisfied by the error.
+
+That is the `hold minecraft:stone` lesson in a new place: **an assertion must require the
+evidence it is looking for, not merely fail to see the evidence against it.** The script now has
+a `Check-Not` that demands an `OK` reply before it will consider the pattern at all, and both
+negative checks go through it.
+
 The harness is **one jar for every version**, with the handful of genuine differences
 confined to `Compat.java`, rather than a branch per version. Two reasons. A rebuilt-per-version
 instrument changes at the same moment the mod does, which is precisely the ambiguity this whole
@@ -389,6 +465,40 @@ are true at every version and would otherwise need back-porting to every branch 
 That claim is re-earned on every rung rather than assumed. After the 1.21.10 shims went in, the
 control pass was re-run on **21.1.248, 21.5.101, 21.8.57 and 21.10.64** — 20/20 on each, with the
 same jar.
+
+### The test that had been asking for an illegal value since 1.21.3
+
+Found at 1.21.11, by one stray `ERROR` line in an otherwise clean client log — and it was never
+a 1.21.11 bug.
+
+`loading-pass.ps1` opens by pinning the client's distances low, so a region can be walked out of
+in one short hop. It sent `opt simdistance 4`. Minecraft's simulation distance has a **minimum of
+5**, and `OptionInstance.set` does not clamp an illegal value — it logs one line and falls back
+to **the option's default**, which is 12. Not the old value. Not the nearest legal one.
+
+So on every run, on every version, the pass set simulation distance to 12 while asking for 4.
+The harness answered `OK simdistance=4`, because `opt` echoed the argument it was given rather
+than reading the option back.
+
+**The results from those runs still stand**, and the reason is worth stating precisely rather
+than waving at. Render distance was also pinned, to 4, and nothing outside render distance is
+loaded at all — so nothing six chunks out could have been entity-ticking whatever simulation
+distance said. The pass also carries an independent guard, "simulation distance is actually low",
+which probes a chunk six out and fails if the player is loading everything. That guard passed on
+every run. The measurement was sound; the stated reason for it was not.
+
+Two fixes, because there were two faults:
+
+- The harness's `opt` now **reads the option back** and reports what took, marking a mismatch as
+  `(REFUSED <value>)`. A verb that reports its argument is not evidence of anything, which is a
+  sentence this page has now written three times about three different things.
+- The pass asks for 5 and **asserts on the reply**, so a future version moving the floor again
+  fails loudly instead of silently widening the test.
+
+This one is worth keeping on the page because of where it came from. The control pass did not
+catch it — `opt simdistance 4` is in the control too, and it reported `OK` there as well. Nothing
+in the assertion-based loop caught it. It surfaced only because the client log was read after a
+green run, which is the same habit that the screenshots exist to enforce.
 
 ### The admin panel, which used to be the gap on this page
 

@@ -9,10 +9,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.LayeringTransform;
+import net.minecraft.client.renderer.rendertype.OutputTarget;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.SectionPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
@@ -173,7 +175,7 @@ public final class RegionHighlightRenderer {
     // change for vanilla's reasons, and this surface is the mod's only visual output.
     private static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
             .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-            .withLocation(ResourceLocation.fromNamespaceAndPath(
+            .withLocation(Identifier.fromNamespaceAndPath(
                     ChunkConnector.MODID, "pipeline/region_surface"))
             .withCull(false)
             .withDepthWrite(false)
@@ -188,19 +190,26 @@ public final class RegionHighlightRenderer {
         event.registerPipeline(REGION_SURFACE_PIPELINE);
     }
 
+    // 1.21.11 FINISHED WHAT 1.21.5 STARTED. At 1.21.5 the GPU state left `RenderStateShard` for
+    // `RenderPipeline` and `CompositeState` kept the rest; at 1.21.11 `RenderStateShard` is gone
+    // outright, the leftovers are named types in the new `renderer.rendertype` package —
+    // `LayeringTransform` and `OutputTarget` — and `CompositeState` is `RenderSetup`, which also
+    // absorbed the loose buffer-size and sort flags that used to be positional arguments to
+    // `create`. So `create` now takes a name and a setup, and nothing else.
+    //
+    // Every value below is the same one as on the branch before this. `affectsCrumbling` was
+    // `false` and is now simply not asked for; `sortOnUpload` was `true` and is now a call.
     private static final RenderType REGION_SURFACE = RenderType.create(
             ChunkConnector.MODID + "_region_surface",
-            1536,
-            false,
-            true,
-            REGION_SURFACE_PIPELINE,
-            RenderType.CompositeState.builder()
+            RenderSetup.builder(REGION_SURFACE_PIPELINE)
+                    .bufferSize(1536)
+                    .sortOnUpload()
                     // Biased toward the camera, the way vanilla's own coplanar overlays are. The
                     // boundary is a pixel thick and runs alongside block faces, so at distance it
                     // would otherwise be within a depth buffer step of them.
-                    .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
-                    .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
-                    .createCompositeState(false));
+                    .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+                    .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
+                    .createRenderSetup());
 
     // AFTER PARTICLES, and at 1.21.8 that is said by the PARAMETER TYPE rather than by a check.
     //

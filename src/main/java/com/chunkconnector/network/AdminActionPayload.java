@@ -2,11 +2,11 @@ package com.chunkconnector.network;
 
 import java.util.UUID;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import com.chunkconnector.ChunkConnector;
 
@@ -29,7 +29,7 @@ public record AdminActionPayload(Action action, UUID regionId) implements Custom
     }
 
     public static final CustomPacketPayload.Type<AdminActionPayload> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "admin_action"));
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ChunkConnector.MODID, "admin_action"));
 
     public static final StreamCodec<FriendlyByteBuf, AdminActionPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {

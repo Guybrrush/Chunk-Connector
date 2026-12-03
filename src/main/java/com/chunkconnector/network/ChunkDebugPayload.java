@@ -3,7 +3,7 @@ package com.chunkconnector.network;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import com.chunkconnector.ChunkConnector;
 
@@ -39,7 +39,7 @@ public record ChunkDebugPayload(boolean shown, int centreX, int centreZ, int rad
     public static final byte ENTITY_TICKING = 3;
 
     public static final CustomPacketPayload.Type<ChunkDebugPayload> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "chunk_debug"));
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ChunkConnector.MODID, "chunk_debug"));
 
     public static final StreamCodec<FriendlyByteBuf, ChunkDebugPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {

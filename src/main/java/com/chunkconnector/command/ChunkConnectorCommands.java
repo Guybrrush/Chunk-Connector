@@ -12,6 +12,8 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 
@@ -32,6 +34,16 @@ import com.chunkconnector.region.RegionStore;
 // on and off are literals rather than a boolean argument, so tab completion offers the two words
 // that actually mean something here instead of true and false.
 public final class ChunkConnectorCommands {
+
+    // The op gate for the three subcommands that change what the mod does for everyone.
+    //
+    // 1.21.11 replaced `source.hasPermission(2)` with a named permission tested through a
+    // `PermissionCheck`, built once here because Brigadier calls `requires` on every suggestion
+    // for every player. `Permissions.COMMANDS_GAMEMASTER` is `HasCommandLevel(GAMEMASTERS)`,
+    // which is level 2 — the same question the old call asked, and the same one AdminService and
+    // RegionEditor ask through the player's own PermissionSet.
+    private static final PermissionCheck OPERATOR =
+            new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER);
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("ckc")
@@ -73,7 +85,7 @@ public final class ChunkConnectorCommands {
         ChunkPos centre = player.chunkPosition();
 
         send(source, "inspect centre=" + centre.x + "," + centre.z
-                + " dim=" + level.dimension().location()
+                + " dim=" + level.dimension().identifier()
                 + " radius=" + radius
                 + " legend=.:unloaded L:loaded B:block E:entity");
 
@@ -117,7 +129,7 @@ public final class ChunkConnectorCommands {
     // Operators only: it changes what the mod does for everyone on the server.
     private static LiteralArgumentBuilder<CommandSourceStack> regions() {
         return Commands.literal("regions")
-                .requires(source -> source.hasPermission(2))
+                .requires(Commands.hasPermission(OPERATOR))
                 .executes(context -> reportRegions(context.getSource()))
                 .then(Commands.literal("enable").executes(context -> setRegions(context.getSource(), true)))
                 .then(Commands.literal("disable").executes(context -> setRegions(context.getSource(), false)));
@@ -154,7 +166,7 @@ public final class ChunkConnectorCommands {
     // up here as a completion without anyone remembering to add it.
     private static LiteralArgumentBuilder<CommandSourceStack> access() {
         LiteralArgumentBuilder<CommandSourceStack> node = Commands.literal("access")
-                .requires(source -> source.hasPermission(2))
+                .requires(Commands.hasPermission(OPERATOR))
                 .executes(context -> reportAccess(context.getSource()));
         for (Config.AccessMode mode : Config.AccessMode.values()) {
             node.then(Commands.literal(mode.name().toLowerCase(Locale.ROOT))
@@ -210,7 +222,7 @@ public final class ChunkConnectorCommands {
     // thing, and the wrong one to reach for.
     private static LiteralArgumentBuilder<CommandSourceStack> adminPanel() {
         return Commands.literal("admin_panel")
-                .requires(source -> source.hasPermission(2))
+                .requires(Commands.hasPermission(OPERATOR))
                 .executes(context -> adminPanel(context.getSource()));
     }
 
