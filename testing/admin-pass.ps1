@@ -148,6 +148,24 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-admin') {
     '  removed the previous run''s world'
 }
 
+# The mod's config goes with it, and for a reason worth writing down.
+#
+# NeoForge writes this file to match the running version's config spec, and a file written by one
+# version is "not correct" to another - 21.1 writes 1144 bytes where 21.0 writes 1097. Each
+# rewrites the other's on sight and logs a WARN doing it. The run directory is shared by every
+# version the climb tests, so running two versions in turn guarantees that warning, and the
+# resources-and-data assertion below reads WARNs as failures. Correctly: it cannot know which
+# ones are furniture, and the moment it starts knowing is the moment it stops catching things.
+#
+# In a real install this happens once, on upgrade, and NeoForge keeps the values it can. Here it
+# is pure cross-version noise, so the fix belongs at the source. Only this mod's own file, by
+# exact name, and only with no world loaded - the server config is read when the world opens.
+$conf = Join-Path $RunDir 'config\chunkconnector-server.toml'
+if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq 'chunkconnector-server.toml') {
+    Remove-Item $conf -Force
+    '  removed the previous run''s config'
+}
+
 # A known window, because every coordinate below is derived from it.
 Send-Verb 'window 854 480' | Out-Null
 Send-Verb 'world ckc-admin flat 0' | Out-Null

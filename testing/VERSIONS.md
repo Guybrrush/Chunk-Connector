@@ -114,6 +114,15 @@ deliberately broad: a narrower pattern would have to predict the wording of the 
 change, which is exactly what cannot be predicted. It is the ninth assertion, and it is the one
 that catches both.
 
+Broad has a price, paid immediately when the assertion was back-ported to the `1.21.1-neoforge`
+branch: it failed at 1.21 on NeoForge rewriting the mod's own `chunkconnector-server.toml`. Not
+a mod bug. The config spec differs by version — 21.1 writes 1144 bytes where 21.0 writes 1097 —
+so each version rejects the other's file, and the `Version-Runner` run directory is shared by
+every version the climb tests. Both passes now delete that file along with their world, so a run
+starts from the spec of the version under test. The assertion itself was left alone: it cannot
+know which warnings are furniture, and the moment it starts knowing is the moment it stops
+catching things.
+
 ### Why 1.21.4 needed a file rather than a port
 
 The same six compile errors as 1.21.3, fixed by the same two edits, so no new Java at all. What it
@@ -204,5 +213,6 @@ that way the first time and passed for the wrong reason until the screenshot was
 packet is not a command and anything can send one. Proving that needs a second, unprivileged
 client, and the harness drives one.
 
-**The panel on 1.21 and 1.21.1.** `admin-pass.ps1` lives on this branch. The older branch calls a
-different `teleportTo` overload, which remains untested there.
+*(The panel on 1.21 and 1.21.1 used to be listed here. `admin-pass.ps1` has since been
+back-ported to the `1.21.1-neoforge` branch, where the older six-argument `teleportTo` overload
+now passes the same 14 assertions.)*
