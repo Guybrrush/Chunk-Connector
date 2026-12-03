@@ -63,7 +63,7 @@ public final class AdminService {
     }
 
     private static void teleport(ServerPlayer player, UUID regionId) {
-        Located located = find(player.server, regionId);
+        Located located = find(player.level().getServer(), regionId);
         if (located == null) {
             // Gone since the panel was drawn. Refreshing says so better than a message would.
             send(player, true);
@@ -92,7 +92,7 @@ public final class AdminService {
     }
 
     private static void delete(ServerPlayer player, UUID regionId) {
-        Located located = find(player.server, regionId);
+        Located located = find(player.level().getServer(), regionId);
         if (located == null) {
             send(player, true);
             return;
@@ -115,7 +115,7 @@ public final class AdminService {
     }
 
     private static void send(ServerPlayer player, boolean open) {
-        PacketDistributor.sendToPlayer(player, new AdminDataPayload(open, gather(player.server)));
+        PacketDistributor.sendToPlayer(player, new AdminDataPayload(open, gather(player.level().getServer())));
     }
 
     private static List<AdminDataPayload.Entry> gather(MinecraftServer server) {

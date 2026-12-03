@@ -23,7 +23,7 @@ import com.chunkconnector.region.RegionStore;
 public class RegionSync {
 
     public static void sendTo(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         RegionStore store = RegionStore.get(level);
 
         List<RegionSyncPayload.Entry> entries = new ArrayList<>();

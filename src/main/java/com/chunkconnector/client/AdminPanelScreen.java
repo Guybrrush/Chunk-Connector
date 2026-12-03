@@ -14,7 +14,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import com.chunkconnector.network.AdminActionPayload;
 import com.chunkconnector.network.AdminDataPayload;
@@ -74,7 +74,7 @@ public class AdminPanelScreen extends Screen {
         regroup();
         int y = this.height - 26;
         addRenderableWidget(Button.builder(Component.literal("Refresh"),
-                        button -> PacketDistributor.sendToServer(AdminActionPayload.refresh()))
+                        button -> ClientPacketDistributor.sendToServer(AdminActionPayload.refresh()))
                 .bounds(this.width / 2 - 104, y, 100, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
                 .bounds(this.width / 2 + 4, y, 100, 20).build());
@@ -243,7 +243,7 @@ public class AdminPanelScreen extends Screen {
 
     private boolean clickRegion(AdminDataPayload.Entry region, int mouseX, int mouseY, int y) {
         if (within(mouseX, mouseY, goBounds(y))) {
-            PacketDistributor.sendToServer(new AdminActionPayload(AdminActionPayload.Action.TELEPORT, region.id()));
+            ClientPacketDistributor.sendToServer(new AdminActionPayload(AdminActionPayload.Action.TELEPORT, region.id()));
             onClose();
             return true;
         }
@@ -251,7 +251,7 @@ public class AdminPanelScreen extends Screen {
             boolean confirming = region.id().equals(pendingDelete) && System.currentTimeMillis() < pendingDeleteUntil;
             if (confirming) {
                 pendingDelete = null;
-                PacketDistributor.sendToServer(new AdminActionPayload(AdminActionPayload.Action.DELETE, region.id()));
+                ClientPacketDistributor.sendToServer(new AdminActionPayload(AdminActionPayload.Action.DELETE, region.id()));
             } else {
                 pendingDelete = region.id();
                 pendingDeleteUntil = System.currentTimeMillis() + CONFIRM_WINDOW_MS;

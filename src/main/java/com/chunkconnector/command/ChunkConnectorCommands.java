@@ -68,7 +68,7 @@ public final class ChunkConnectorCommands {
 
     private static int inspect(CommandSourceStack source, int radius) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         ChunkDebugTracker tracker = ChunkConnectorEvents.debugTracker();
         ChunkPos centre = player.chunkPosition();
 

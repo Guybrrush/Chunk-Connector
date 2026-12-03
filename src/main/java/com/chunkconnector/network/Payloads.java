@@ -19,25 +19,23 @@ import com.chunkconnector.admin.AdminService;
 //
 // Handlers are injected as Consumers rather than imported. This class loads on a dedicated server
 // too, so it must not name a client class; ChunkConnectorClient does the joining.
-// THE MOD BUS, named rather than left to the default.
+// THE BUS IS NO LONGER NAMED, because by 1.21.8 it cannot be.
 //
-// RegisterPayloadHandlersEvent is an IModBusEvent, and the annotation's default bus is the game
-// bus. NeoForge 21.1 and up tolerate the mismatch and route the event anyway; 21.0 refuses
-// outright with "IModBusEvent events are not allowed on the common NeoForge bus", and the mod
-// does not load at all. Saying which bus is meant costs nothing and is correct everywhere.
+// RegisterPayloadHandlersEvent is an IModBusEvent, and on NeoForge 21.0 the annotation's default
+// was the game bus, which refused it outright with "IModBusEvent events are not allowed on the
+// common NeoForge bus" and stopped the mod loading. So earlier branches pass
+// `bus = EventBusSubscriber.Bus.MOD` and the 1.21.1 branch still must.
 //
-// 21.1 onwards marks `bus` deprecated for removal, for the same reason it tolerates the mismatch:
-// it routes mod bus events itself and considers the argument redundant. It stays anyway. This
-// branch does not claim 1.21, so deleting it would not break anything here - but the line would
-// then differ from the 1.21.1 branch, where deleting it silently drops 1.21 support, and a
-// divergence that small is exactly the kind that gets merged the wrong way.
+// From 21.1 the argument was deprecated for removal: AutomaticEventSubscriber picks the bus per
+// METHOD by testing each event for IModBusEvent, so saying it was already redundant. By 21.5 the
+// real annotation had only `value` and `modid`, with `bus` surviving as a compatibility shim. At
+// 21.8 the shim is gone and the argument is a compile error.
 //
-// By 1.21.5 the real annotation has only `value` and `modid` - `bus` survives as a compatibility
-// shim, and AutomaticEventSubscriber picks the bus per METHOD by testing the event for
-// IModBusEvent. So this line is now purely decorative, still compiles with a deprecation warning,
-// and will stop compiling on whichever version drops the shim. That is the rung to delete it on,
-// and at that point the 1.21 branches will be far enough behind for the divergence not to matter.
-@EventBusSubscriber(modid = ChunkConnector.MODID, bus = EventBusSubscriber.Bus.MOD)
+// This is therefore the rung the previous comment here predicted, and the divergence from the
+// 1.21.1 branch that it was worried about is now unavoidable rather than a choice. Deleting the
+// argument on THIS branch is safe for the same reason it was unsafe there: nothing this branch
+// supports routes it by the old rule.
+@EventBusSubscriber(modid = ChunkConnector.MODID)
 public final class Payloads {
 
     public static Consumer<RegionSyncPayload> onRegionSync = payload -> {

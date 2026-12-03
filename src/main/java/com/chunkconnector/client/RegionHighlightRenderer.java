@@ -202,11 +202,19 @@ public final class RegionHighlightRenderer {
                     .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
                     .createCompositeState(false));
 
+    // AFTER PARTICLES, and at 1.21.8 that is said by the PARAMETER TYPE rather than by a check.
+    //
+    // RenderLevelStageEvent was a concrete class carrying a Stage field, so every listener was
+    // called for every stage and opened with `if (getStage() != ...) return;`. At 1.21.8 the
+    // class is abstract with one subclass per stage, and the bus refuses a listener registered
+    // against the abstract parent - "Register a listener to one of its subclasses instead!" -
+    // which is how the 1.21.5 jar is rejected on 1.21.8 despite every symbol in it resolving.
+    //
+    // The stage choice itself is unchanged and still deliberate. The curtain is translucent and
+    // has to be drawn after everything it blends over; after particles is the last stage before
+    // weather, so the region reads correctly against terrain, entities and particles alike.
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            return;
-        }
+    public static void onRenderLevel(RenderLevelStageEvent.AfterParticles event) {
         if (ClientRegionCache.regions().isEmpty()) {
             return;
         }
