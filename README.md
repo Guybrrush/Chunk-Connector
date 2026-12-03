@@ -10,10 +10,12 @@ stops that.
 
 | Minecraft | Loader |
 | --- | --- |
+| 1.21.5 | NeoForge |
 | 1.21.3 – 1.21.4 | NeoForge |
 | 1.21 – 1.21.1 | NeoForge |
 
-No 1.21.2: NeoForge never shipped a stable build for it.
+No 1.21.2, 1.21.6 or 1.21.7: NeoForge never shipped a stable build for any of them, so the
+gaps between these branches are gaps in the loader rather than in this mod.
 
 Not published yet. Build it from the branch below in the meantime.
 
@@ -42,12 +44,13 @@ Works with any machine that spans a chunk border, not one particular mod's. No d
 mixins.
 
 Full controls, commands and config options are in the README of each version:
-**[1.21.3 – 1.21.4](../../tree/1.21.3-neoforge)** · **[1.21 – 1.21.1](../../tree/1.21.1-neoforge)**
+**[1.21.5](../../tree/1.21.5-neoforge)** · **[1.21.3 – 1.21.4](../../tree/1.21.3-neoforge)** · **[1.21 – 1.21.1](../../tree/1.21.1-neoforge)**
 
 ## Source
 
 This branch holds no code. Each Minecraft version is on its own branch.
 
+- [`1.21.5-neoforge`](../../tree/1.21.5-neoforge) — Minecraft 1.21.5, JDK 21
 - [`1.21.3-neoforge`](../../tree/1.21.3-neoforge) — Minecraft 1.21.3 and 1.21.4, JDK 21
 - [`1.21.1-neoforge`](../../tree/1.21.1-neoforge) — Minecraft 1.21 and 1.21.1, JDK 21
 
