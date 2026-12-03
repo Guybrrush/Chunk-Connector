@@ -152,7 +152,7 @@ if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq 'chunkconnector-server.t
 }
 Send-Verb 'world ckc-loading flat 0' | Out-Null
 Send-Verb 'wait 160' | Out-Null
-Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+Send-Verb 'gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
 # Pinned low so a region can be left behind in one short hop rather than a long walk. The preload

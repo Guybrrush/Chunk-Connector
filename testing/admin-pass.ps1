@@ -170,7 +170,7 @@ if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq 'chunkconnector-server.t
 Send-Verb 'window 854 480' | Out-Null
 Send-Verb 'world ckc-admin flat 0' | Out-Null
 Send-Verb 'wait 160' | Out-Null
-Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+Send-Verb 'gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
 Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 Send-Verb 'wait 20' | Out-Null

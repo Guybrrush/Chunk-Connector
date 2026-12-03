@@ -9,8 +9,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -27,7 +27,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import net.neoforged.neoforge.client.submit.RenderPhaseKeys;
 
 import org.joml.Matrix4f;
 
@@ -188,12 +189,30 @@ public final class RegionHighlightRenderer {
     // vanilla's reasons - it has already changed here once in four versions - and depth write
     // being off is one of the three sentences this pipeline exists for. Inheriting it would mean
     // the curtain silently stops blending through itself on whichever version takes it back out.
+    //
+    // 26.2 REVERSED THE DEPTH BUFFER, AND THE COMPILER CANNOT SEE IT.
+    //
+    // `DepthStencilState.DEFAULT` went from `(LESS_THAN_OR_EQUAL, true)` at 26.1 to
+    // `(GREATER_THAN_OR_EQUAL, true)` at 26.2, and every vanilla pipeline flipped with it -
+    // including DEBUG_FILLED_SNIPPET, which now reads `(GREATER_THAN_OR_EQUAL, false)`. Minecraft
+    // moved to a reversed-Z depth buffer: near is 1.0, far is 0.0, so "closer" is now the GREATER
+    // comparison. Nothing about the enum's name, type or arity changed.
+    //
+    // So the line below compiled unchanged at 26.2 and meant the opposite of what it says. A
+    // depth test of LESS_THAN_OR_EQUAL against a reversed buffer passes exactly where it used to
+    // fail: the curtain would have been drawn only where terrain is in FRONT of it, and hidden
+    // everywhere it should be visible. No error, no warning, no log line - just a mod whose only
+    // visual output is inside-out. It took a screenshot to see, which is the entire reason the
+    // climb takes them.
+    //
+    // This is a new shape of break, and the worst one so far: a CONSTANT WHOSE MEANING INVERTED
+    // while its spelling stayed put. Compiling, loading, registering and running all succeed.
     private static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
             .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(
                     ChunkConnector.MODID, "pipeline/region_surface"))
             .withCull(false)
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
+            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build();
 
     // Pipelines have to be handed to the client's pipeline compiler before anything draws with
@@ -214,10 +233,15 @@ public final class RegionHighlightRenderer {
     //
     // Every value below is the same one as on the branch before this. `affectsCrumbling` was
     // `false` and is now simply not asked for; `sortOnUpload` was `true` and is now a call.
+    //
+    // 26.2 REMOVED `bufferSize` OUTRIGHT - not just from the builder but from `RenderSetup`, so
+    // there is nothing to set it to and no accessor to read it back. It was a hint for how much
+    // room to reserve in the immediate-mode buffer a `RenderType` drew into, and with
+    // immediate-mode drawing gone (see the submit listener below) there is no such buffer left to
+    // size. The call is deleted rather than replaced; nothing takes its place.
     private static final RenderType REGION_SURFACE = RenderType.create(
             ChunkConnector.MODID + "_region_surface",
             RenderSetup.builder(REGION_SURFACE_PIPELINE)
-                    .bufferSize(1536)
                     .sortOnUpload()
                     // Biased toward the camera, the way vanilla's own coplanar overlays are. The
                     // boundary is a pixel thick and runs alongside block faces, so at distance it
@@ -248,8 +272,52 @@ public final class RegionHighlightRenderer {
     // weather. At 1.21.11 that was AfterParticles; here it is AfterTranslucentParticles, whose own
     // javadoc says it fires after translucent particle features. Same position in the pipeline,
     // same guarantee, different name.
+    //
+    // ----------------------------------------------------------------------------------------
+    //
+    // 26.2 TOOK AWAY THE WAY MODS DRAW, AND THE STAGE EVENT WITH IT - sort of. The stage is still
+    // there: `RenderLevelStageEvent.AfterTranslucentParticles` exists at 26.2, fires in the same
+    // place, and would still accept this listener. What is gone is anything to draw WITH.
+    //
+    // `MultiBufferSource` has been deleted from the game - not moved, not renamed; there is not
+    // one reference to the name left in the 26.2 sources. `RenderBuffers` survives but is now
+    // three accessors for terrain-section buffers, and `Minecraft.renderBuffers()` is gone too.
+    // Immediate-mode drawing - take a buffer, write quads into it, call `endBatch` - is simply not
+    // an API any more.
+    //
+    // What replaced it is deferred SUBMISSION. Everything that is not terrain is submitted into a
+    // `SubmitNodeCollector` during a collect phase, bucketed by what kind of thing it is, and the
+    // whole frame is then drawn bucket by bucket from the frame graph. A mod submits arbitrary
+    // geometry through `SubmitCustomGeometryEvent`, which hands over the collector, a `PoseStack`
+    // and the level render state. The geometry itself goes in a callback that is invoked later in
+    // the frame, on the render thread, with a `VertexConsumer` the renderer owns.
+    //
+    // THE POSE IS SNAPSHOTTED, NOT SHARED: the collector stores `poseStack.last().copy()`, so the
+    // translate below has to happen before the submit and the stack can be popped straight after.
+    // The pose handed back to the callback is that copy. Submit space is camera-relative exactly
+    // as the stage event's was - vanilla submits entities off a fresh identity `PoseStack` and
+    // translates each one by its position minus the camera - so `translate(-camera)` is unchanged.
+    //
+    // AND THE OBVIOUS CALL IS THE WRONG ONE. `submitCustomGeometry(poseStack, renderType, cb)` is
+    // the documented entry point, and it routes by render type: a blended type lands in the
+    // `translucentCustomGeometry` bucket. That bucket is drawn inside `executeTranslucent()`,
+    // which runs BEFORE translucent terrain. Translucent terrain writes depth. So the curtain
+    // would be laid down first and then painted over by every pane of glass and every block of
+    // water in front of it - the exact failure the stage choice above exists to avoid.
+    //
+    // `submitSpecial(RenderPhaseKey, SubmitNode)` is NeoForge's escape hatch for picking the
+    // bucket directly, and `RenderPhaseKeys.AFTER_TERRAIN` is the one wanted here. In 26.2's
+    // level pass the order is: solid features, translucent features, outlines, TRANSLUCENT
+    // TERRAIN, AfterTranslucentBlocks, then `executeTranslucentAfterTerrain()`, then
+    // AfterTranslucentParticles, then weather. So AFTER_TERRAIN sits between the last two stage
+    // events this listener has ever used - the same position in the pipeline, for the fourth
+    // version running, reached by a third different mechanism.
+    //
+    // The node itself is `CustomFeatureRenderer.Submit`, a public record of exactly the three
+    // things `submitCustomGeometry` would have packed into one: the pose copy, the render type,
+    // and the callback. Constructing it by hand is what buying the bucket choice costs.
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent.AfterTranslucentParticles event) {
+    public static void onSubmitGeometry(SubmitCustomGeometryEvent event) {
         if (ClientRegionCache.regions().isEmpty()) {
             return;
         }
@@ -271,11 +339,23 @@ public final class RegionHighlightRenderer {
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
-        Matrix4f pose = poseStack.last().pose();
+        event.getSubmitNodeCollector().submitSpecial(
+                RenderPhaseKeys.AFTER_TERRAIN,
+                new CustomFeatureRenderer.Submit(
+                        poseStack.last().copy(),
+                        REGION_SURFACE,
+                        (pose, consumer) -> emit(pose.pose(), consumer, level, camera, reachSqr)));
+        poseStack.popPose();
+    }
 
-        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
-        VertexConsumer consumer = buffers.getBuffer(REGION_SURFACE);
-
+    // The geometry, run from the collector later in the same frame rather than inline.
+    //
+    // Every read in here - the region cache, the heightmaps, the clock - used to happen inside the
+    // stage event instead. Both are the render thread and both are the same frame, so nothing it
+    // reads has changed underneath it; the only difference is that the reads now happen a few
+    // phases later than the submit that scheduled them.
+    private static void emit(Matrix4f pose, VertexConsumer consumer, ClientLevel level,
+                             Vec3 camera, double reachSqr) {
         // Renamed at 1.21.3, and NOT a straight rename: `getMaxBuildHeight()` was exclusive - one
         // past the highest buildable block - while `getMaxY()` is the highest block itself. The
         // curtain is drawn to the top of that block, so the + 1 is the old value, not an off-by-one.
@@ -330,8 +410,6 @@ public final class RegionHighlightRenderer {
             }
         }
 
-        buffers.endBatch(REGION_SURFACE);
-        poseStack.popPose();
     }
 
     // Does the chunk across this border belong to a DIFFERENT region? Only then is there another
