@@ -148,19 +148,24 @@ Both boundaries are clean and both are gaps in Minecraft, not in the mod:
 
 - **Below:** 21.11 is NeoForge's last 1.21 series; above it the versioning scheme changes to
   26.x. `1.21.11-neoforge` is the branch underneath, with nothing between.
-- **Above:** the 26.1.2 jar, range widened, crashes on launch at 26.2.0.95 with
-  `NoSuchMethodError: RenderSetup$RenderSetupBuilder.bufferSize(int)` — raised during
-  `constructMods`, in `RegionHighlightRenderer`'s static initialiser. `javap` on the 26.2 jar
-  says `bufferSize` is gone from `RenderSetup` *and* its builder entirely, not renamed, so buffer
-  sizing has left render setup altogether. The next rung's fix is to delete the call, not to
-  translate it. 26.3 was not probed separately: it is a further Minecraft version above a
-  boundary already established.
+- **Above:** `26.2-neoforge`, with nothing between. The 26.1.2 jar, range widened, crashes on
+  launch at 26.2.0.95 with `NoSuchMethodError: RenderSetup$RenderSetupBuilder.bufferSize(int)`
+  — raised during `constructMods`, in `RegionHighlightRenderer`'s static initialiser. `javap` on
+  the 26.2 jar says `bufferSize` is gone from `RenderSetup` *and* its builder entirely, not
+  renamed, so buffer sizing has left render setup altogether. It was deleted rather than
+  translated at the next rung, because immediate-mode drawing — the thing that buffer was for —
+  no longer exists at 26.2 either.
 
 That crash is the 1.21.5 shape exactly — a missing symbol in this one class's static initialiser,
 raised while FML is still constructing mods, before anything of the mod's own has run. Three
 rungs apart, the same file is the first thing to die.
 
-For 1.21.11 see `1.21.11-neoforge`; for 1.21.10, `1.21.10-neoforge`; for 1.21.8,
+It was also only the first thing to die. A launch crash stops at the first missing symbol, so
+this probe measured where 26.1 stops, not how far 26.2 is away: the actual rung needed nine
+compile fixes across three API changes, and a fourth that compiled cleanly and inverted the depth
+test. A boundary probe establishes *that* a new branch is needed. It says nothing about its size.
+
+For 26.2 see `26.2-neoforge`; for 1.21.11, `1.21.11-neoforge`; for 1.21.10, `1.21.10-neoforge`; for 1.21.8,
 `1.21.8-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for
 1.21 and 1.21.1, `1.21.1-neoforge`.
 
