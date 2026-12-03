@@ -13,6 +13,9 @@ import javax.annotation.Nullable;
 
 import com.mojang.serialization.Codec;
 
+import com.chunkconnector.ChunkConnector;
+
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -34,9 +37,25 @@ public class RegionStore extends SavedData {
     // used to be overridden below is simply gone, which is why this is a rewrite rather than an
     // adjustment - there is no NBT hook left to adapt.
     //
-    // The id string is the same "chunkconnector_regions" that was passed to computeIfAbsent
-    // before, and it is the file name under <world>/data, so it is load-bearing for existing
-    // saves.
+    // 26.1 CHANGED THE ID FROM A STRING TO AN Identifier, WHICH MOVES THE FILE.
+    //
+    // SavedDataStorage resolves it as `id.withSuffix(".dat").resolveAgainst(<world>/data)`, and
+    // Identifier.resolveAgainst is `root.resolve(namespace, path)` - so the id is now a DIRECTORY
+    // plus a file name, not a file name. Vanilla moved with it: chunk_tickets.dat is now
+    // data/minecraft/chunk_tickets.dat.
+    //
+    // So "chunkconnector_regions" becomes chunkconnector:regions -> data/chunkconnector/regions.dat.
+    // The old hand-written prefix existed only because the id used to share one flat directory with
+    // every other mod; the namespace does that job now, and keeping the prefix would mean
+    // data/chunkconnector/chunkconnector_regions.dat.
+    //
+    // The alternative - Identifier.withDefaultNamespace("chunkconnector_regions") - would keep the
+    // file name but put it in data/minecraft/, squatting in vanilla's namespace. Rejected.
+    //
+    // NOTHING MIGRATES THE OLD FILE. SavedDataStorage.readSavedData has no legacy fallback path, so
+    // a save written by 1.21.11 loads here with no regions. That is not a regression this branch
+    // can fix: a 1.21.11 world cannot be opened by 26.1 at all without vanilla's own world
+    // upgrade, and vanilla relocated its own saved data in the same release.
     //
     // DECODING GOES THROUGH addRegion RATHER THAN POPULATING THE MAPS. The chunk index is derived
     // state and addRegion is the one place that keeps it in step; a codec that filled `regions`
@@ -49,7 +68,9 @@ public class RegionStore extends SavedData {
             .codec();
 
     public static final SavedDataType<RegionStore> TYPE =
-            new SavedDataType<>("chunkconnector_regions", RegionStore::new, CODEC);
+            new SavedDataType<>(
+                    Identifier.fromNamespaceAndPath(ChunkConnector.MODID, "regions"),
+                    RegionStore::new, CODEC);
 
     private static RegionStore fromList(List<ChunkRegion> loaded) {
         RegionStore store = new RegionStore();
@@ -85,7 +106,7 @@ public class RegionStore extends SavedData {
 
     @Nullable
     public ChunkRegion regionAt(ChunkPos pos) {
-        UUID id = byChunk.get(pos.toLong());
+        UUID id = byChunk.get(pos.pack());
         return id == null ? null : regions.get(id);
     }
 
@@ -97,7 +118,7 @@ public class RegionStore extends SavedData {
     public void addRegion(ChunkRegion region) {
         regions.put(region.id(), region);
         for (ChunkPos pos : region.chunks()) {
-            byChunk.put(pos.toLong(), region.id());
+            byChunk.put(pos.pack(), region.id());
         }
         setDirty();
     }
@@ -113,7 +134,7 @@ public class RegionStore extends SavedData {
     public void reindex(ChunkRegion region) {
         byChunk.entrySet().removeIf(entry -> entry.getValue().equals(region.id()));
         for (ChunkPos pos : region.chunks()) {
-            byChunk.put(pos.toLong(), region.id());
+            byChunk.put(pos.pack(), region.id());
         }
         setDirty();
     }

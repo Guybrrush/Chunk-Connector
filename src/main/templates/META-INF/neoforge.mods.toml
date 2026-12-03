@@ -8,10 +8,22 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 displayURL="https://github.com/Guybrrush/Chunk-Connector"
-# Resolved from the jar root, so this is src/main/resources/logo.png.
-# logoBlur is left at its default: the artwork is drawn at 256 rather than upscaled from the
-# item sprite, so it has detail that smooth scaling preserves and nearest-neighbour would chew up.
-logoFile="logo.png"
+# Resolved from the jar root, so both of these are src/main/resources/logo.png.
+#
+# 26.1 DEPRECATED `logoFile` AND SPLIT IT IN TWO: `bannerFile` for the wide image at the top of a
+# mod list entry, `iconFile` for a square one beside the name. NeoForge warns on launch if only
+# the old key is present, and that warning is what the loading pass caught.
+#
+# Both point at the same file because the artwork is 256x256. `banner()` still falls back to
+# logoFile, so naming bannerFile changes nothing about how it looks; `icon()` has no fallback at
+# all, so without iconFile the new square slot would simply be empty - and a square image is
+# precisely what that slot was added for.
+#
+# iconBlur (logoBlur as was) is left at its default: the artwork is drawn at 256 rather than
+# upscaled from the item sprite, so it has detail that smooth scaling preserves and
+# nearest-neighbour would chew up.
+bannerFile="logo.png"
+iconFile="logo.png"
 authors="Guybrrush"
 description='''
 Link adjacent chunks into a region that loads and unloads as one unit.

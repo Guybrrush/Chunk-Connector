@@ -308,7 +308,7 @@ public class RegionActivator {
     private boolean allPresent(ServerLevel level, ChunkRegion region) {
         ServerChunkCache source = level.getChunkSource();
         for (ChunkPos pos : region.chunks()) {
-            if (source.getChunkNow(pos.x, pos.z) == null) {
+            if (source.getChunkNow(pos.x(), pos.z()) == null) {
                 return false;
             }
         }
@@ -321,7 +321,7 @@ public class RegionActivator {
         ServerChunkCache source = level.getChunkSource();
         int missing = 0;
         for (ChunkPos pos : region.chunks()) {
-            if (source.getChunkNow(pos.x, pos.z) == null) {
+            if (source.getChunkNow(pos.x(), pos.z()) == null) {
                 missing++;
             }
         }
@@ -354,13 +354,13 @@ public class RegionActivator {
             if (player.isSpectator()) {
                 continue;
             }
-            int px = player.chunkPosition().x;
-            int pz = player.chunkPosition().z;
+            int px = player.chunkPosition().x();
+            int pz = player.chunkPosition().z();
             if (!region.withinBoxOf(px, pz, margin)) {
                 continue;
             }
             for (ChunkPos pos : region.chunks()) {
-                if (Math.max(Math.abs(pos.x - px), Math.abs(pos.z - pz)) <= margin) {
+                if (Math.max(Math.abs(pos.x() - px), Math.abs(pos.z() - pz)) <= margin) {
                     return true;
                 }
             }

@@ -31,7 +31,7 @@ public class RegionSync {
             long[] packed = new long[region.size()];
             int i = 0;
             for (ChunkPos pos : region.chunks()) {
-                packed[i++] = pos.toLong();
+                packed[i++] = pos.pack();
             }
             entries.add(new RegionSyncPayload.Entry(
                     region.id(),

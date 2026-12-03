@@ -40,7 +40,7 @@ public final class ClientRegionCache {
     public record Entry(UUID id, String ownerName, boolean mine, List<ChunkPos> chunks,
                         LongSet members, int colour) {
         public boolean contains(int chunkX, int chunkZ) {
-            return members.contains(ChunkPos.asLong(chunkX, chunkZ));
+            return members.contains(ChunkPos.pack(chunkX, chunkZ));
         }
     }
 
@@ -52,7 +52,7 @@ public final class ClientRegionCache {
             List<ChunkPos> chunks = new ArrayList<>(raw.chunks().length);
             LongSet members = new LongOpenHashSet(raw.chunks().length);
             for (long packed : raw.chunks()) {
-                chunks.add(new ChunkPos(packed));
+                chunks.add(ChunkPos.unpack(packed));
                 members.add(packed);
             }
             Entry entry = new Entry(raw.id(), raw.ownerName(), raw.ownedByViewer(), chunks, members,
@@ -70,7 +70,7 @@ public final class ClientRegionCache {
 
     @Nullable
     public static Entry at(ChunkPos pos) {
-        return BY_CHUNK.get(pos.toLong());
+        return BY_CHUNK.get(pos.pack());
     }
 
     // By coordinate, for the highlight renderer. It asks about a neighbouring chunk up to four
@@ -78,7 +78,7 @@ public final class ClientRegionCache {
     // unpacked again on the next line.
     @Nullable
     public static Entry at(int chunkX, int chunkZ) {
-        return BY_CHUNK.get(ChunkPos.asLong(chunkX, chunkZ));
+        return BY_CHUNK.get(ChunkPos.pack(chunkX, chunkZ));
     }
 
     // Leaving a world has to wipe this, or the next world joined would be drawn with the previous

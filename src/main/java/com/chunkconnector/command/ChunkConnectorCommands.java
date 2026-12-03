@@ -84,14 +84,14 @@ public final class ChunkConnectorCommands {
         ChunkDebugTracker tracker = ChunkConnectorEvents.debugTracker();
         ChunkPos centre = player.chunkPosition();
 
-        send(source, "inspect centre=" + centre.x + "," + centre.z
+        send(source, "inspect centre=" + centre.x() + "," + centre.z()
                 + " dim=" + level.dimension().identifier()
                 + " radius=" + radius
                 + " legend=.:unloaded L:loaded B:block E:entity");
 
-        for (int chunkZ = centre.z - radius; chunkZ <= centre.z + radius; chunkZ++) {
+        for (int chunkZ = centre.z() - radius; chunkZ <= centre.z() + radius; chunkZ++) {
             StringBuilder row = new StringBuilder();
-            for (int chunkX = centre.x - radius; chunkX <= centre.x + radius; chunkX++) {
+            for (int chunkX = centre.x() - radius; chunkX <= centre.x() + radius; chunkX++) {
                 row.append(STATE_CHARS[tracker.stateAt(level, chunkX, chunkZ)]);
             }
             send(source, "z=" + chunkZ + " " + row);
@@ -105,7 +105,7 @@ public final class ChunkConnectorCommands {
         for (ChunkRegion region : regions) {
             int[] counts = new int[STATE_CHARS.length];
             for (ChunkPos pos : region.chunks()) {
-                counts[tracker.stateAt(level, pos.x, pos.z)]++;
+                counts[tracker.stateAt(level, pos.x(), pos.z())]++;
             }
             send(source, "region " + (++index) + "/" + regions.size()
                     + " owner=" + RegionEditor.resolveName(level, region.owner())

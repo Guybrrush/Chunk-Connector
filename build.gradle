@@ -1,7 +1,7 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.143'
+    id 'net.neoforged.moddev' version '2.0.149'
     id 'idea'
 }
 
@@ -21,16 +21,22 @@ base {
     archivesName = mod_id
 }
 
-// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Mojang ships Java 25 to end users from 26.1, so mods targeting it must too - 21 will not
+// even load. This is the first rung in the climb that changes the language level.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 neoForge {
     version = project.neo_version
 
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
+    // NO PARCHMENT ON THIS BRANCH, and not by choice.
+    //
+    // Parchment publishes its mappings per Minecraft version, and its data stops at 1.21.11 -
+    // there is no 26.x release of it at all. Pointing this at an older version's mappings would
+    // not be a fallback, it would be wrong names applied to a different jar.
+    //
+    // The cost is readability, not correctness: without it, method parameters decompile as
+    // `p_123456_` instead of their real names. Restore this block, and the two
+    // `parchment_*` properties in gradle.properties, as soon as a 26.x mapping exists.
 
     runs {
         client {

@@ -2,7 +2,7 @@ package com.chunkconnector.client;
 
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -96,7 +96,7 @@ public final class ChunkDebugOverlay {
             return;
         }
 
-        GuiGraphics graphics = event.getGuiGraphics();
+        GuiGraphicsExtractor graphics = event.getGuiGraphics();
         int span = grid.span();
         int available = (int) (Math.min(graphics.guiWidth(), graphics.guiHeight()) * MAX_SCREEN_FRACTION);
         // Rounded DOWN to odd, which is what keeps the dot centred - see MAX_CELL. Down rather than
@@ -113,7 +113,7 @@ public final class ChunkDebugOverlay {
         int panelY = graphics.guiHeight() - MARGIN - panel;
 
         graphics.fill(panelX, panelY, panelX + panel, panelY + panel, PANEL);
-        graphics.drawString(minecraft.font,
+        graphics.text(minecraft.font,
                 "chunk " + grid.centreX() + ", " + grid.centreZ() + "  (" + span + "×" + span + ")",
                 panelX, panelY - 10, 0xFFCCCCCC);
 
@@ -142,7 +142,7 @@ public final class ChunkDebugOverlay {
         ClientChunkDebug.clear();
     }
 
-    private static void cell(GuiGraphics graphics, ChunkDebugPayload grid,
+    private static void cell(GuiGraphicsExtractor graphics, ChunkDebugPayload grid,
                              int x, int y, int size, int chunkX, int chunkZ) {
         // By coordinate, not by ChunkPos: this runs once per cell per frame, and at radius 32 that
         // is 4225 cells - so building a ChunkPos here just to unpack it again was a quarter of a
@@ -200,7 +200,7 @@ public final class ChunkDebugOverlay {
     // different smear. Working it out in whole pixels means each pixel is the marker colour or
     // nothing, and snapping the heading means there are only MARKER_STEPS shapes it can ever be.
     // Turn slowly and it holds still, then clicks to the next one.
-    private static void playerMarker(GuiGraphics graphics, float yaw, int centreX, int centreY, int fill) {
+    private static void playerMarker(GuiGraphicsExtractor graphics, float yaw, int centreX, int centreY, int fill) {
         float scale = fill / (float) MARKER_AUTHORED_FILL;
         float inner = MARKER_INNER * scale;
         float outer = MARKER_OUTER * scale;

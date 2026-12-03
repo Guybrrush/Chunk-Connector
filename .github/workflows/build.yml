@@ -18,11 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK 21
+      # 25, not 21: Mojang ships Java 25 to end users from 26.1 and the build targets it.
+      # This is the first branch in the climb to need a toolchain above 21.
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       # Caches the Gradle dependency store between runs. Besides being faster, it
       # shrinks the window in which a flaky maven can fail the build at all.

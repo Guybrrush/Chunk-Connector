@@ -77,7 +77,7 @@ public class ChunkLinkerItem extends Item {
             return InteractionResult.SUCCESS;
         }
 
-        ChunkPos pos = new ChunkPos(context.getClickedPos());
+        ChunkPos pos = ChunkPos.containing(context.getClickedPos());
         RegionEditor.link((ServerLevel) level, (ServerPlayer) player, pos,
                 ChunkConnectorEvents.activator());
         return InteractionResult.SUCCESS;

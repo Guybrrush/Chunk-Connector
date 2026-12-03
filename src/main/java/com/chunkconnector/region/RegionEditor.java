@@ -260,13 +260,19 @@ public class RegionEditor {
     // shared with whatever else is writing to it. Someone linking thirty chunks would otherwise
     // bury their own conversation under the tool. What a player needs to UNDERSTAND rather than be
     // told once lives on the Linker's tooltip, where it can be read deliberately.
+    //
+    // 26.1 REMOVED displayClientMessage(Component, boolean), which both of these used. Passing
+    // `true` to it is exactly what sendOverlayMessage does: at 1.21.11 displayClientMessage was a
+    // one-line forward to sendSystemMessage(component, actionBar), and sendOverlayMessage is
+    // sendSystemMessage(component, true). Same packet, same chat-visibility gate, and named for
+    // what these two methods were already asking for.
     private static void refuse(ServerPlayer player, Component reason) {
-        player.displayClientMessage(reason.copy().withStyle(ChatFormatting.RED), true);
+        player.sendOverlayMessage(reason.copy().withStyle(ChatFormatting.RED));
         notifySound(player, SoundEvents.VILLAGER_NO, 0.6F, 1.0F);
     }
 
     private static void inform(ServerPlayer player, Component message) {
-        player.displayClientMessage(message.copy().withStyle(ChatFormatting.GRAY), true);
+        player.sendOverlayMessage(message.copy().withStyle(ChatFormatting.GRAY));
     }
 
     // A sound only the player who clicked can hear.

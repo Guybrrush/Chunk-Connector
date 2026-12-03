@@ -1,9 +1,11 @@
 
 # Chunk Connector
 
-For Minecraft 1.21.11 / NeoForge.
+For Minecraft 26.1.2 / NeoForge.
 
-> **This is the 1.21.11 branch.** [`main`](../../tree/main) indexes every supported version.
+> **This is the 26.1 branch.** [`main`](../../tree/main) indexes every supported version.
+>
+> Needs **Java 25**, which is what Mojang ships to end users from 26.1 - Java 21 will not load it.
 
 Link adjacent chunks together so they load, start running, and stop as one.
 
