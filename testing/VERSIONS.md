@@ -120,7 +120,8 @@ shipped no stable 1.21.6, 1.21.7 or 1.21.9 — its release lines run 21.5, 21.8,
 there is no version between this branch and either neighbour to argue about. The same thing
 happened at 1.21.2, below the `1.21.3-neoforge` branch.
 
-For 1.21.5 see `1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
+For 1.21.10 see `1.21.10-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4,
+`1.21.3-neoforge`; for 1.21 and 1.21.1,
 `1.21.1-neoforge`.
 
 ### What 1.21.8 needed
@@ -219,6 +220,11 @@ Worth noting for whoever takes the next rung: the mechanism argument in `RegionA
 comment has now survived two consecutive ticket reworks unchanged, because both kept
 `level = 33 - radius` and both kept the propagation behaviour. Check that before assuming a third
 rework is also cosmetic — the comment explains what to verify.
+
+**That rung has since been taken: see [`1.21.10-neoforge`](../../tree/1.21.10-neoforge).** The
+check was done and it held — `addTicketWithRadius` still computes
+`ChunkLevel.byStatus(FULL) - radius` — so the comment stands for a third rework. `TicketUse`
+became int bit flags, and the port was eight errors rather than the 74 the probe predicted.
 
 ### The instrument broke first
 
