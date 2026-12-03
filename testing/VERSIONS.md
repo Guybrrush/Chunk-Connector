@@ -182,21 +182,29 @@ Both boundaries are clean and both are gaps in NeoForge or Minecraft, not in the
 
 - **Below:** 26.1 is its own Minecraft version with its own branch, `26.1-neoforge`. Nothing sits
   between them.
-- **Above:** the 26.2 jar, range widened to `[26.2,27)`, crashes on launch at 26.3.0.119 with
-  `NoSuchFieldError: ModConfig$Type does not have member field 'SERVER'` — raised during
+- **Above:** `26.3-neoforge`, with nothing between. The 26.2 jar, range widened to `[26.2,27)`,
+  crashes on launch at 26.3.0.119 with
+  `NoSuchFieldError: ModConfig$Type does not have member field 'SERVER'` - raised during
   `constructMods`, in `ChunkConnector`'s constructor, at the line that registers the server
   config. `javap` on both loaders says why: 26.2's `ModConfig.Type` is
   `{COMMON, CLIENT, SERVER, STARTUP}` and 26.3's is `{LOCAL, CLIENT, SYNCED, STARTUP}`. NeoForge
-  has reworked what a config *is* — the axis went from "which side owns it" to "is it
-  synchronised" — so the next rung's fix is a decision about this mod's config rather than a
-  rename. It is the first boundary in the climb that is a **NeoForge** change rather than a
-  Minecraft one.
+  has reworked what a config *is* - the axis went from "which side owns it" to "is it
+  synchronised". It is the first boundary in the climb that is a **NeoForge** change rather than a
+  Minecraft one. It turned out to be a rename rather than a decision: `SERVER` is `SYNCED`, with
+  the same ordinal and the same two-path loading, and the next rung carries the evidence.
 
-That crash is the 1.21.5 and 26.1 shape again — a missing symbol raised while FML is still
+That crash is the 1.21.5 and 26.1 shape again - a missing symbol raised while FML is still
 constructing mods, before anything of the mod's own has run. It is the first time the class that
 dies first has not been `RegionHighlightRenderer`.
 
-For 26.1.2 see `26.1-neoforge`; for 1.21.11, `1.21.11-neoforge`; for 1.21.10,
+And, as at 26.1, it measured only where 26.2 stops. The 26.3 rung needed ten compile fixes across
+two changes - NeoForge's config rename and Minecraft extracting its whole GPU abstraction into a
+new `com.mojang.renderpearl` library - plus one edit no compiler asked for, replacing the deleted
+`OutputTarget` with an OIT pipeline set. A launch crash names the first missing symbol and nothing
+about what is behind it.
+
+
+For 26.3 see `26.3-neoforge`; for 26.1.2, `26.1-neoforge`; for 1.21.11, `1.21.11-neoforge`; for 1.21.10,
 `1.21.10-neoforge`; for 1.21.8, `1.21.8-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and
 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`.
 
