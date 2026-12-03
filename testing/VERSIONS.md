@@ -55,18 +55,18 @@ stopped being generic — hit forty times. The three clusters that matter:
 ## Run results
 
 The jar built on the `1.21.1-neoforge` branch, with `minecraft_version_range` widened so the
-loader will accept it, launched on each version through `../Version-Runner` and put through both
-passes: `loading-pass.ps1` (8 assertions) and `visual-pass.ps1` (7).
+loader will accept it, launched on each version through `../Version-Runner` and put through all
+three passes: `loading-pass.ps1` (9 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
 
 A control run at the version the jar was built for comes first every time. If the runner itself
 is broken, a failure higher up means nothing.
 
-| Minecraft | NeoForge | Loads | Loading pass | Visual pass |
-|---|---|---|---|---|
-| 1.21 | 21.0.167 | yes, after the bus fix below | 8/8 | 7/7 |
-| 1.21.1 | 21.1.248 | yes | 8/8 | 7/7 |
-| 1.21.2 | — | no stable NeoForge exists | | |
-| 1.21.3 | 21.3.100 | **no** — `NullPointerException: Item id not set` | | |
+| Minecraft | NeoForge | Loads | Loading | Visual | Admin |
+|---|---|---|---|---|---|
+| 1.21 | 21.0.167 | yes, after the bus fix below | 9/9 | 7/7 | 14/14 |
+| 1.21.1 | 21.1.248 | yes | 9/9 | 7/7 | 14/14 |
+| 1.21.2 | — | no stable NeoForge exists | | | |
+| 1.21.3 | 21.3.100 | **no** — `NullPointerException: Item id not set` | | | |
 
 **This branch supports `[1.21,1.21.1]`.**
 
@@ -112,4 +112,44 @@ This is a hard failure, not a degraded one: the mod does not load, and it takes 
 loading down with it. It also has nothing to do with the six compile errors the probe found at
 `AdminService:77` — those are a separate port, waiting behind this one.
 
-A `1.21.3-neoforge` branch needs both: the item id, and the `AdminService` signature.
+A `1.21.3-neoforge` branch needs both: the item id, and the `AdminService` signature. That branch
+now exists and covers 1.21.3 – 1.21.4.
+
+## Two checks back-ported from the 1.21.3 branch
+
+Both were found while porting, and neither is version specific, so leaving them on one branch
+would have meant this one was tested to a weaker standard than the newer code.
+
+### The resources-and-data assertion
+
+`loading-pass.ps1` reads the game log and fails on any ERROR or WARN naming this mod. It exists
+because the 1.21.3 branch passed a full green run with a crafting recipe that did not parse: the
+passes give themselves the Connector rather than crafting one, so a missing recipe is invisible
+to them, and a missing item model still "changes the frame" as far as the visual pass can tell.
+
+Here it passes, which was the expected answer — the recipe format changed at 1.21.2, so this
+branch's data is correct for the versions it claims. Expected is not the same as checked, and it
+is checked now.
+
+### `admin-pass.ps1`
+
+The panel's Go and Delete buttons, pressed through the harness's `mouse` and `key` verbs. Worth
+back-porting rather than assuming, because **this branch calls a different `teleportTo`**: the
+six-argument overload, which 1.21.3 removed. The two branches' teleports are genuinely different
+code and now both run in a test. 14/14 on 1.21 and 1.21.1.
+
+### What the back-port found: a config written by the wrong version
+
+On its first run at 1.21 the new assertion failed, on a NeoForge warning that the mod's own
+`chunkconnector-server.toml` was "not correct" and had been rewritten.
+
+Not a mod bug. NeoForge writes that file to match the running version's config spec, and the
+specs differ by version — 21.1 writes 1144 bytes where 21.0 writes 1097 — so each rewrites the
+other's on sight. The `Version-Runner` run directory is shared by every version the climb tests,
+which makes the warning certain as soon as two versions are run in turn. In a real install it
+happens once, on upgrade, and the values survive.
+
+Both passes now delete that file along with their world, so each run starts from the spec of the
+version actually under test. The assertion was deliberately not narrowed to exclude the message:
+it cannot know which warnings are furniture, and the moment it starts knowing is the moment it
+stops catching things.

@@ -132,6 +132,24 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-loading') {
     Remove-Item $save -Recurse -Force
     '  removed the previous run''s world'
 }
+
+# The mod's config goes with it, and for a reason worth writing down.
+#
+# NeoForge writes this file to match the running version's config spec, and a file written by one
+# version is "not correct" to another - 21.1 writes 1144 bytes where 21.0 writes 1097. Each
+# rewrites the other's on sight and logs a WARN doing it. The run directory is shared by every
+# version the climb tests, so running two versions in turn guarantees that warning, and the
+# resources-and-data assertion below reads WARNs as failures. Correctly: it cannot know which
+# ones are furniture, and the moment it starts knowing is the moment it stops catching things.
+#
+# In a real install this happens once, on upgrade, and NeoForge keeps the values it can. Here it
+# is pure cross-version noise, so the fix belongs at the source. Only this mod's own file, by
+# exact name, and only with no world loaded - the server config is read when the world opens.
+$conf = Join-Path $RunDir 'config\chunkconnector-server.toml'
+if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq 'chunkconnector-server.toml') {
+    Remove-Item $conf -Force
+    '  removed the previous run''s config'
+}
 Send-Verb 'world ckc-loading flat 0' | Out-Null
 Send-Verb 'wait 160' | Out-Null
 Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
@@ -153,8 +171,36 @@ Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 # the build loop afterwards saved the run from failing for no reason at all.
 Send-Verb 'wait 20' | Out-Null
 $held = Send-Verb 'hold 0'
+
 Check 'the Connector is in hand before anything is linked' `
     ($held -match 'chunk_linker') "held: $held"
+
+# Did the mod's own resources and data actually load?
+#
+# ADDED BECAUSE THE LOOP PASSED A BUILD THAT COULD NOT BE PLAYED. Found on the 1.21.3 branch and
+# back-ported here, since nothing about the hole is version specific. On 1.21.3 the crafting recipe
+# failed to parse for an entire climb without a single assertion noticing, because every pass
+# here gives itself the Connector instead of crafting one. On 1.21.4 the item had no model at
+# all and rendered as the magenta missing-texture cube, and the visual pass still passed: it
+# only asks whether the frame CHANGED, and a missing-texture cube changes a frame perfectly well.
+#
+# Data and asset formats are versioned separately from the Java API, so they break on their own
+# schedule and a compiler never sees them. Minecraft treats both as non-fatal: it logs the
+# failure, drops the thing, and carries on. That makes the log the only place the truth is
+# written down.
+#
+# Deliberately broad - any ERROR or WARN naming this mod. A narrower pattern would have to
+# predict the next format change's wording, which is precisely what cannot be predicted.
+$log = Join-Path $RunDir 'logs/latest.log'
+$complaints = @()
+if (Test-Path $log) {
+    $complaints = Select-String -Path $log -Pattern '(ERROR|WARN).*chunkconnector' |
+        Where-Object { $_.Line -notmatch 'Chunk Connector 0' } |
+        ForEach-Object { ($_.Line -replace '^\[[^\]]*\]\s*', '') } |
+        Select-Object -Unique
+}
+Check 'the mod loaded its own resources and data without complaint' `
+    ($complaints.Count -eq 0) ("first: " + ($complaints | Select-Object -First 1))
 
 '--- building a six chunk line at (100,100)..(100,105) ------------'
 #
