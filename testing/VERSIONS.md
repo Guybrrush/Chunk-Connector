@@ -63,17 +63,17 @@ stopped being generic — hit forty times.
 ## Run results
 
 The jar built on **this** branch, with `minecraft_version_range` widened while probing so the
-loader will accept it, launched on each version through `../Version-Runner` and put through both
-passes: `loading-pass.ps1` (9 assertions) and `visual-pass.ps1` (7).
+loader will accept it, launched on each version through `../Version-Runner` and put through all
+three passes: `loading-pass.ps1` (9 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
 
 A control run comes first every time. If the runner itself is broken, a failure higher up means
 nothing — and on this rung the control was not a formality. See "the instrument broke first".
 
-| Minecraft | NeoForge | Loads | Loading pass | Visual pass |
-|---|---|---|---|---|
-| 1.21.3 | 21.3.100 | yes | 9/9 | 7/7 |
-| 1.21.4 | 21.4.161 | yes, with the item model definition | 9/9 | 7/7 |
-| 1.21.5 | 21.5.101 | **no** — `NoSuchFieldError: POSITION_COLOR_SHADER` | | |
+| Minecraft | NeoForge | Loads | Loading | Visual | Admin |
+|---|---|---|---|---|---|
+| 1.21.3 | 21.3.100 | yes | 9/9 | 7/7 | 14/14 |
+| 1.21.4 | 21.4.161 | yes, with the item model definition | 9/9 | 7/7 | 14/14 |
+| 1.21.5 | 21.5.101 | **no** — `NoSuchFieldError: POSITION_COLOR_SHADER` | | | |
 
 **This branch supports `[1.21.3,1.21.4]`.** For 1.21 and 1.21.1 see the `1.21.1-neoforge` branch.
 1.21.2 has no stable NeoForge at all, so the boundary between the two branches is clean.
@@ -174,12 +174,35 @@ setup exists to remove. And the harness keeps learning things about testing — 
 client accepts commands and silently does nothing, that a paused client swallows clicks — which
 are true at every version and would otherwise need back-porting to every branch forever.
 
-## What is not covered
+### The admin panel, which used to be the gap on this page
 
-**The admin panel's teleport and delete buttons.** Both pass through `AdminService`, and the
-teleport is one of the two Java ports this rung needed. The panel opens and draws correctly on
-1.21.3 and 1.21.4, and the server half answers with the right region data — that much is
-photographed. But the buttons are never pressed, because the harness has no verb for clicking
-inside a GUI, so the changed `teleportTo` call has not actually been executed on any version. It
-is correct by reading vanilla's source, which is weaker evidence than anything else on this page.
-A `mouse <x> <y>` verb would close it.
+This section used to say the panel's buttons were never pressed, and that the rewritten
+`teleportTo` was correct only by reading vanilla's source — weaker evidence than anything else
+here. The harness grew `mouse` and `key`, and `admin-pass.ps1` now presses them.
+
+The teleport is the one that mattered. The new call takes a set of axes to treat as **relative**,
+so the port's whole correctness rests on that set being empty: pass a non-empty one and the
+player lands at the anchor *plus* wherever they already were. The pass asserts the absolute
+destination, which is what distinguishes the two.
+
+Two things in it are about the test rather than the mod:
+
+- **One click is aimed at empty panel space and asserts `handled=false`.** The harness returns
+  `Screen.mouseClicked`'s own answer about whether anything took the click, and every other
+  assertion here leans on it. If it were always true, the pass would be theatre.
+- **The coordinates are computed, not pasted.** They come from the panel's layout rules and the
+  live GUI scale read back from `status`, so the pass does not quietly depend on one window size
+  having been used when the numbers were first read off a screenshot.
+
+The delete confirmation is wall-clock, not ticks: two clicks more than three seconds apart re-arm
+instead of confirming, the region survives, and nothing reports an error. The pass was written
+that way the first time and passed for the wrong reason until the screenshot was checked.
+
+## What is still not covered
+
+**Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
+packet is not a command and anything can send one. Proving that needs a second, unprivileged
+client, and the harness drives one.
+
+**The panel on 1.21 and 1.21.1.** `admin-pass.ps1` lives on this branch. The older branch calls a
+different `teleportTo` overload, which remains untested there.
