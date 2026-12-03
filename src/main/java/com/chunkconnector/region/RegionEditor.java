@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.ChunkPos;
@@ -209,16 +210,31 @@ public class RegionEditor {
 
     // Regions outlive their owners' sessions, and an admin looking at one is most likely doing so
     // precisely when that player is offline - so a raw UUID would be useless exactly when the name
-    // is needed. The server's profile cache has them, since a player must have joined to make a
+    // is needed. The server's name cache has them, since a player must have joined to make a
     // region in the first place.
+    //
+    // 1.21.10 SPLIT THE OLD GameProfileCache IN TWO, AND ONLY ONE HALF IS SAFE HERE.
+    //
+    // `getProfileCache()` is gone. Services now exposes `nameToIdCache()` and `profileResolver()`,
+    // and `profileResolver().fetchById(uuid)` is the one that looks like the obvious replacement -
+    // it even returns a GameProfile. It is the wrong one. Its cache loader calls
+    // MinecraftSessionService.fetchProfile, which is a BLOCKING HTTP REQUEST to Mojang's session
+    // server; this method runs on the server thread, for every row of the admin panel, and would
+    // return nothing at all on a LAN or offline-mode server.
+    //
+    // `nameToIdCache().get(uuid)` is an in-memory map read backed by usercache.json, which is
+    // exactly what the old call did. It returns NameAndId rather than GameProfile, which is all
+    // that was ever wanted here.
+    //
+    // GameProfile also became a record in this version's authlib, so getName() is now name().
     public static String resolveName(ServerLevel level, UUID owner) {
         ServerPlayer online = level.getServer().getPlayerList().getPlayer(owner);
         if (online != null) {
-            return online.getGameProfile().getName();
+            return online.getGameProfile().name();
         }
-        return level.getServer().getProfileCache()
+        return level.getServer().services().nameToIdCache()
                 .get(owner)
-                .map(profile -> profile.getName())
+                .map(NameAndId::name)
                 .orElse(owner.toString().substring(0, 8));
     }
 

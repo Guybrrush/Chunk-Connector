@@ -73,7 +73,7 @@ public class ChunkLinkerItem extends Item {
         }
         // Consumed on both sides so the client doesn't also run the block's own interaction and
         // briefly open a GUI that the server never agreed to.
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
 

@@ -33,24 +33,40 @@ public class Registration {
     //   then believe it still held chunks it had quietly lost - and the symptom would be a region
     //   that reports ACTIVE while nothing in it runs.
     //
-    //   persist = false, because the activator re-derives every ticket from RegionStore on the
+    //   No FLAG_PERSIST, because the activator re-derives every ticket from RegionStore on the
     //   first tick after load. Persisted tickets would be a SECOND copy of that truth, written by
     //   vanilla into its own save file, and the two would disagree the first time a world was
     //   opened with this mod absent and then put back. It also keeps the mod out of the ticket
     //   codec entirely: TicketStorage.packTickets only writes tickets whose type persists, so an
     //   unregistered or renamed type can never strand a save file.
     //
-    //   LOADING_AND_SIMULATION, which is NOT a claim that every region simulates. The use declares
-    //   what this type of ticket is ALLOWED to contribute to; the ticket's own level still decides
-    //   what actually happens, and the inert phase works by holding a level that simulates
-    //   nothing. See RegionActivator for why both phases share one type rather than splitting into
-    //   a LOADING type and a LOADING_AND_SIMULATION one, which is the obvious-looking alternative.
+    //   FLAG_LOADING | FLAG_SIMULATION, which is NOT a claim that every region simulates. The
+    //   flags declare what this type of ticket is ALLOWED to contribute to; the ticket's own level
+    //   still decides what actually happens, and the inert phase works by holding a level that
+    //   simulates nothing. See RegionActivator for why both phases share one type rather than
+    //   splitting into a loading-only type and a loading-and-simulation one, which is the
+    //   obvious-looking alternative.
+    //
+    // 1.21.10 REPLACED THE TicketUse ENUM WITH INT BIT FLAGS, and added two flags this type
+    // deliberately does not set:
+    //
+    //   FLAG_KEEP_DIMENSION_ACTIVE would stop ServerLevel's `emptyTime` counter, which after 300
+    //   empty ticks halts entity and block-entity ticking in a level holding no players. It is
+    //   tempting, because a chunk loader that lets its own chunks go quiet sounds broken - but
+    //   through 1.21.8 that gate read `!players.isEmpty() || hasForcedChunks()`, so region tickets
+    //   never held a dimension awake there either. Setting it would make 1.21.10 behave
+    //   differently from every branch below it, which is a feature decision rather than a port.
+    //   Vanilla sets it on PLAYER_SIMULATION and FORCED only; /forceload is still the way to ask
+    //   for that, and it still works alongside a region.
+    //
+    //   FLAG_CAN_EXPIRE_IF_UNLOADED only has meaning for a type with a timeout, and NO_TIMEOUT
+    //   means this one is removed explicitly or not at all.
     private static final DeferredRegister<TicketType> TICKET_TYPES =
             DeferredRegister.create(Registries.TICKET_TYPE, ChunkConnector.MODID);
 
     public static final DeferredHolder<TicketType, TicketType> REGION_TICKET =
             TICKET_TYPES.register("region", () -> new TicketType(
-                    TicketType.NO_TIMEOUT, false, TicketType.TicketUse.LOADING_AND_SIMULATION));
+                    TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION));
 
     // Four times the usual arm's length while the Connector is held.
     //

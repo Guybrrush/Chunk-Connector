@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
@@ -207,14 +208,23 @@ public class AdminPanelScreen extends Screen {
         return new int[] {right() - 68, y + 1, right() - 6, y + ROW_HEIGHT - 3};
     }
 
+    // 1.21.10 replaced (double, double, int) with (MouseButtonEvent, boolean) across the whole
+    // GuiEventListener hierarchy. The event carries the position and button that used to be three
+    // arguments, and the extra boolean is whether this click was a double-click - which this screen
+    // has no use for, since a second click on a delete button is the confirm step and must be
+    // counted as its own click rather than folded into a double.
+    //
+    // Unpacked immediately so the body below is the same code as on every other branch.
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) {
             return true;
         }
-        if (button != 0) {
+        if (event.button() != 0) {
             return false;
         }
+        double mouseX = event.x();
+        double mouseY = event.y();
         int listTop = TOP;
 
         // The heading doubles as the way back out, which keeps the footer to two buttons whichever

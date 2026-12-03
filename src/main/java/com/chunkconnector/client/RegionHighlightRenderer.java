@@ -226,7 +226,7 @@ public final class RegionHighlightRenderer {
             return;
         }
 
-        Vec3 camera = event.getCamera().getPosition();
+        Vec3 camera = event.getLevelRenderState().cameraRenderState.pos;
         // Culled at the player's own render distance, not at a fixed radius. Past it there is no
         // terrain drawn to occlude the curtain, so it used to hang in empty sky beyond the edge of
         // the world the player can actually see.
