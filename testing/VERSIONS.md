@@ -133,6 +133,12 @@ found instrument breaks on three consecutive rungs: four at 1.21.8, four at 1.21
 NeoForge's last 1.21 release series, and above it the versioning changes to 26.x. The boundary
 below is clean: 21.10 is the branch underneath, with nothing between.
 
+The boundary above has since been measured rather than left open: **26.1.2 is on
+`26.1-neoforge`**, and the two branches are adjacent despite the jump in version numbering. The
+port took six API changes - `ChunkPos` became a record, `GuiGraphics` became
+`GuiGraphicsExtractor`, and `SavedDataType` took an `Identifier` id that moves the save file -
+and it needs Java 25. See that branch's VERSIONS.md.
+
 For 1.21.10 see `1.21.10-neoforge`; for 1.21.8, `1.21.8-neoforge`; for 1.21.5,
 `1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
 `1.21.1-neoforge`.
