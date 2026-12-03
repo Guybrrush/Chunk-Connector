@@ -41,8 +41,8 @@ like a source failure when it is not.
 | 1.21.3 | 21.3.100 | 6 errors | `AdminService:77` — no suitable method |
 | 1.21.4 | 21.4.161 | 6 errors | `AdminService:77` — same |
 | 1.21.5 | 21.5.101 | 40 errors | `RegionActivator:90` — `TicketType` reworked |
-| **1.21.8** | 21.8.57 | 60 errors | `RegionActivator:90` |
-| 1.21.10 | 21.10.64 | 74 errors | `RegionActivator:90` |
+| 1.21.8 | 21.8.57 | 60 errors | `RegionActivator:90` |
+| **1.21.10** | 21.10.64 | 74 errors | `RegionActivator:90` |
 | 1.21.11 | 21.11.48 | 142 errors | `AdminActionPayload` |
 | 26.1.2 | 26.1.2.130 | 101 errors | `AdminActionPayload` |
 | 26.2 | 26.2.0.95 | 101 errors | `AdminActionPayload` |
@@ -100,6 +100,20 @@ A rename at least announces itself at compile time on the next build. A return-t
 compiles identically forever and only fails in a jar built against the older version — which is
 exactly the situation every entry in the Run results table above is testing.
 
+### A sixth, where the replacement cannot be written down
+
+1.21.10 added one more, and it is the hardest to work around. `mouseClicked(double, double, int)`
+became `mouseClicked(MouseButtonEvent, boolean)` — not a rename and not an added parameter, but
+*loose primitives replaced by a record class that did not exist in the older version*.
+
+The difference matters for anything that must run on both. A rename can be handled by trying two
+names; an added parameter, by trying two signatures. Here the new call needs an instance of
+`MouseButtonEvent`, so a jar that also has to run on 1.21.8 cannot even name the type — the fix
+has to reflect on the **constructor** before it can reflect on the method. Source being ported
+to a single version never sees this; one artifact spanning versions always does.
+
+It cost the harness four shims. See "the instrument broke first".
+
 ## Run results
 
 The jar built on **this** branch, with `minecraft_version_range` widened while probing so the
@@ -107,21 +121,27 @@ loader will accept it, launched on each version through `../Version-Runner` and 
 three passes: `loading-pass.ps1` (9 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
 
 A control run comes first every time, now as a script: `../Dev-Harness/control-pass.ps1`, run with
-the mod absent. If the instrument is broken, a failure higher up means nothing — and on this rung
-it found four breaks before the mod was installed. See "the instrument broke first".
+the mod absent. If the instrument is broken, a failure higher up means nothing — and on the
+previous rung it found four breaks before the mod was installed, on this one four more. See "the
+instrument broke first".
 
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
-| 1.21.8 | 21.8.57 | yes | 9/9 | 7/7 | 14/14 |
-| 1.21.10 | 21.10.64 | **no** — `NoClassDefFoundError: TicketType$TicketUse` | | | |
+| 1.21.10 | 21.10.64 | yes | 9/9 | 7/7 | 14/14 |
+| 1.21.11 | 21.11.48 | — | | | | 37 compile errors, see below |
 
-**This branch supports `[1.21.8]` exactly, and the boundary is clean on both sides.** NeoForge
-shipped no stable 1.21.6, 1.21.7 or 1.21.9 — its release lines run 21.5, 21.8, 21.10, 21.11 — so
-there is no version between this branch and either neighbour to argue about. The same thing
-happened at 1.21.2, below the `1.21.3-neoforge` branch.
+**This branch supports `[1.21.10]` exactly, and the boundary is clean on both sides.** NeoForge
+shipped no stable 1.21.9 — its release lines run 21.5, 21.8, 21.10, 21.11 — so there is no
+version between this branch and `1.21.8-neoforge` to argue about. The same thing happened at
+1.21.2 and 1.21.6/1.21.7, below the `1.21.3-neoforge` and `1.21.8-neoforge` branches.
 
-For 1.21.5 see `1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
-`1.21.1-neoforge`.
+For 1.21.8 see `1.21.8-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4,
+`1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`.
+
+The screenshots were looked at, not just counted. The curtain renders correctly against real
+terrain — occluded by a hillside, depth and transparency intact — so the render pipeline
+registered at 1.21.5 survived 1.21.10's render-state refactor. The chunk-map overlay still draws
+two regions in distinct colours.
 
 ### What 1.21.8 needed
 
@@ -154,10 +174,10 @@ A straight rename at three call sites.
 `PacketDistributor` is now server-to-client only — and it affects `AdminPanelScreen`, which is
 client-side already.
 
-### What the instrument needed, which was more
+### What the instrument needed at 1.21.8, which was more
 
-The mod needed five changes; the **harness** needed four, and they were the more interesting
-ones. All four are in `Compat.java`, and all four are shapes worth recognising:
+At 1.21.8 the mod needed five changes; the **harness** needed four, and they were the more
+interesting ones. All four are in `Compat.java`, and all four are shapes worth recognising:
 
 | What | Shape | Why it is nasty |
 |---|---|---|
@@ -198,27 +218,82 @@ starts from the spec of the version under test. The assertion itself was left al
 know which warnings are furniture, and the moment it starts knowing is the moment it stops
 catching things.
 
-### Why 1.21.10 fails
+### What 1.21.10 needed
 
-```
-Chunk Connector (chunkconnector) encountered an error while dispatching the
-net.neoforged.neoforge.registries.RegisterEvent event
-  java.lang.NoClassDefFoundError: net/minecraft/server/level/TicketType$TicketUse
-```
+Eight errors, five distinct changes. The probe had predicted 74, against 1.21.1 source — stale
+for the third rung running.
 
 **The ticket system was reworked again, one rung after it was reworked.** `TicketType.TicketUse`
-— the enum introduced at 1.21.5 that made "load but do not simulate" declarable — no longer
-exists at 1.21.10. The mod refers to it when it registers its own ticket type, so the failure
-lands in `RegisterEvent` and NeoForge rolls the whole registry back to vanilla.
+— the enum introduced at 1.21.5 that made "load but do not simulate" declarable — is gone, and
+the same information is now int bit flags on the record: `FLAG_PERSIST`, `FLAG_LOADING`,
+`FLAG_SIMULATION`, plus two that are new. So the constructor is `(timeout, flags)` and
+`LOADING_AND_SIMULATION` is `FLAG_LOADING | FLAG_SIMULATION`.
 
-This one is a plain missing symbol, so unlike the 1.21.8 boundary a compile probe *would* have
-caught it. The probe's 74 errors for 1.21.10 are stale — measured against the 1.21.1 source — but
-`RegionActivator` was named as its first error, and this time that was the right diagnosis.
+The previous version of this page left a note asking whoever took this rung to re-check the
+mechanism argument in `RegionActivator`'s class comment rather than assume a third rework was
+also cosmetic. Checked, and it holds:
 
-Worth noting for whoever takes the next rung: the mechanism argument in `RegionActivator`'s class
-comment has now survived two consecutive ticket reworks unchanged, because both kept
-`level = 33 - radius` and both kept the propagation behaviour. Check that before assuming a third
-rework is also cosmetic — the comment explains what to verify.
+| What the comment depends on | At 1.21.10 |
+|---|---|
+| `addTicketWithRadius` computes `ChunkLevel.byStatus(FULL) - radius` | unchanged |
+| tickets deduplicate by `isTicketSameTypeAndLevel` | unchanged |
+| both chunk-updated listeners propagate | unchanged |
+| `packTickets` filters on `persist()` | unchanged |
+
+So `level = 33 - radius` is true for a third consecutive rework, and radius 0 = level 33 /
+radius 2 = level 31 still hold.
+
+**The rework also added a flag this mod deliberately does not set, and the reasoning is the
+interesting part.** `FLAG_KEEP_DIMENSION_ACTIVE` stops `ServerLevel`'s `emptyTime` counter, which
+after 300 player-less ticks halts entity and block-entity ticking in a level. For a chunk loader
+that looks like exactly the right flag — a region that goes quiet when the last player logs out
+sounds broken.
+
+It is not, because the behaviour was never there to preserve. Through 1.21.8 that gate read
+`!players.isEmpty() || hasForcedChunks()`; at 1.21.10 the player half is expressed as
+`PLAYER_SIMULATION` carrying the new flag. Either way a region ticket has never held a dimension
+awake. Setting it would make 1.21.10 behave differently from every branch below it, which is a
+feature decision rather than a port. `/forceload` is still the way to ask for that, and it still
+works alongside a region. `Registration.java` records this at the registration site.
+
+`FLAG_CAN_EXPIRE_IF_UNLOADED` only means anything for a type with a timeout, and this one has
+`NO_TIMEOUT`.
+
+**`GameProfileCache` split in two, and the obvious replacement is a trap.** `getProfileCache()`
+is gone from `MinecraftServer`; `Services` now exposes `nameToIdCache()` and `profileResolver()`.
+`profileResolver().fetchById(uuid)` returns a `GameProfile` and looks like the port — it is the
+wrong one. Its cache loader calls `MinecraftSessionService.fetchProfile`, a **blocking HTTP
+request to Mojang's session server**, on the server thread, once per admin-panel row, returning
+nothing at all on an offline-mode or LAN server. `nameToIdCache().get(uuid)` is the in-memory
+read backed by `usercache.json` that the old call actually was.
+
+This is the first change in the climb where both candidates compile, both return a plausible
+type, and only one of them is correct — a compile probe and a green test run would both have
+missed it, because the test server is online-mode and a cache hit on the player who just joined
+looks identical either way.
+
+The rest:
+
+| Change | Port |
+|---|---|
+| `Level.isClientSide` went private | `isClientSide()` |
+| `GameProfile` became a record in this authlib | `getName()` → `name()` |
+| `RenderLevelStageEvent` lost `getCamera()` to the render-state refactor | `getLevelRenderState().cameraRenderState.pos` |
+| `GuiEventListener` replaced loose primitives with event records | `mouseClicked(MouseButtonEvent, boolean)` |
+
+### Why 1.21.11 fails
+
+37 errors, and they are not about chunks at all. `net.minecraft.resources.ResourceLocation` moved
+package, taking 20 of them, and `RenderType`, `RenderStateShard` and `Util` moved with it. The
+permission API changed too: `ServerPlayer.hasPermissions(int)` and `CommandSourceStack
+.hasPermission(int)` are both gone, which touches every `AdminService` entry point and the
+command tree.
+
+The probe had said 142 for 1.21.11 and named `AdminActionPayload` as the first error — stale
+again, and this time misleading as well: `AdminActionPayload`'s errors here are all
+`ResourceLocation` imports, not the payload API the probe was pointing at.
+
+That is a real porting job rather than a mechanical sweep, and it is the next branch's problem.
 
 ### The instrument broke first
 
@@ -278,12 +353,42 @@ BackupConfirmScreen in front of the load on 1.21.1, no world opens, and nine ass
 cascade that looks exactly like a broken harness. Same shape as the shared config file below —
 one run directory, many versions, files only one version understands.
 
+**At 1.21.10 it found four more, and this time they were a new shape.** The whole
+`GuiEventListener` hierarchy stopped taking loose primitives and started taking event records:
+
+```
+mouseClicked(double, double, int)  ->  mouseClicked(MouseButtonEvent, boolean)
+mouseReleased(double, double, int) ->  mouseReleased(MouseButtonEvent)
+keyPressed(int, int, int)          ->  keyPressed(KeyEvent)
+keyReleased(int, int, int)         ->  keyReleased(KeyEvent)
+```
+
+Every earlier break was a rename, a return type, or an added parameter on a method the harness
+*calls* on a vanilla class — each one caught by a single `NoSuchMethodError` at the call site,
+and each one fixable by naming the other spelling. This one needs **classes that did not exist
+when the harness jar was compiled**, so the new call cannot be written down at all without
+reflecting on the constructors as well as the methods. A shim that only tried the new names
+would not build; one that only tried the old would die inside `mouse` and `key` — the two verbs
+the entire admin pass is built on.
+
+The shims therefore try the *new* path first, which inverts `invokeFirst`'s usual
+newest-name-first reasoning for a different reason: here the attempt is itself the version check.
+If `Class.forName` on `MouseButtonEvent` fails, the version is older and the primitive signature
+is used.
+
+Without the control pass these would have surfaced as fourteen admin-pass failures on a mod that
+was working perfectly, and the obvious reading would have been that the panel was broken.
+
 The harness is **one jar for every version**, with the handful of genuine differences
 confined to `Compat.java`, rather than a branch per version. Two reasons. A rebuilt-per-version
 instrument changes at the same moment the mod does, which is precisely the ambiguity this whole
 setup exists to remove. And the harness keeps learning things about testing — that a booting
 client accepts commands and silently does nothing, that a paused client swallows clicks — which
 are true at every version and would otherwise need back-porting to every branch forever.
+
+That claim is re-earned on every rung rather than assumed. After the 1.21.10 shims went in, the
+control pass was re-run on **21.1.248, 21.5.101, 21.8.57 and 21.10.64** — 20/20 on each, with the
+same jar.
 
 ### The admin panel, which used to be the gap on this page
 
@@ -314,6 +419,14 @@ that way the first time and passed for the wrong reason until the screenshot was
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
 packet is not a command and anything can send one. Proving that needs a second, unprivileged
 client, and the harness drives one.
+
+**Offline owner names, as of 1.21.10.** `resolveName` now reads `nameToIdCache()` — the
+`usercache.json`-backed map — rather than the removed `getProfileCache()`. Every pass runs a
+single-player client whose own name is always in that cache, so the branch that matters (an
+owner who has logged out, or whose region was made on another machine) is exercised by nothing
+here. The choice of cache was made by reading the two candidates' implementations, not by
+measuring them; see "what 1.21.10 needed" for why the other one would have been a blocking
+network call.
 
 *(The panel on 1.21 and 1.21.1 used to be listed here. `admin-pass.ps1` has since been
 back-ported to the `1.21.1-neoforge` branch, where the older six-argument `teleportTo` overload
