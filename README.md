@@ -10,6 +10,7 @@ stops that.
 
 | Minecraft | Loader |
 | --- | --- |
+| 26.3 | NeoForge |
 | 26.2 | NeoForge |
 | 26.1.2 | NeoForge |
 | 1.21.11 | NeoForge |
@@ -23,8 +24,9 @@ No 1.21.2, 1.21.6, 1.21.7 or 1.21.9: NeoForge never shipped a stable build for a
 the gaps between these branches are gaps in the loader rather than in this mod.
 
 26.1.2 is where Minecraft's version numbering changes: 1.21.11 is the last of the 1.21 line and
-26.1 is the first above it, so those two branches are adjacent despite the jump. **26.1.2 and 26.2
-need Java 25**, which is what Mojang ships from those versions; every 1.21 branch runs on 21.
+26.1 is the first above it, so those two branches are adjacent despite the jump. **Every 26.x
+branch needs Java 25**, which is what Mojang ships from those versions; every 1.21 branch runs
+on 21.
 
 Not published yet. Build it from the branch below in the meantime.
 
@@ -53,12 +55,13 @@ Works with any machine that spans a chunk border, not one particular mod's. No d
 mixins.
 
 Full controls, commands and config options are in the README of each version:
-**[26.2](../../tree/26.2-neoforge)** · **[26.1.2](../../tree/26.1-neoforge)** · **[1.21.11](../../tree/1.21.11-neoforge)** · **[1.21.10](../../tree/1.21.10-neoforge)** · **[1.21.8](../../tree/1.21.8-neoforge)** · **[1.21.5](../../tree/1.21.5-neoforge)** · **[1.21.3 – 1.21.4](../../tree/1.21.3-neoforge)** · **[1.21 – 1.21.1](../../tree/1.21.1-neoforge)**
+**[26.3](../../tree/26.3-neoforge)** · **[26.2](../../tree/26.2-neoforge)** · **[26.1.2](../../tree/26.1-neoforge)** · **[1.21.11](../../tree/1.21.11-neoforge)** · **[1.21.10](../../tree/1.21.10-neoforge)** · **[1.21.8](../../tree/1.21.8-neoforge)** · **[1.21.5](../../tree/1.21.5-neoforge)** · **[1.21.3 – 1.21.4](../../tree/1.21.3-neoforge)** · **[1.21 – 1.21.1](../../tree/1.21.1-neoforge)**
 
 ## Source
 
 This branch holds no code. Each Minecraft version is on its own branch.
 
+- [`26.3-neoforge`](../../tree/26.3-neoforge) — Minecraft 26.3, JDK 25
 - [`26.2-neoforge`](../../tree/26.2-neoforge) — Minecraft 26.2, JDK 25
 - [`26.1-neoforge`](../../tree/26.1-neoforge) — Minecraft 26.1.2, JDK 25
 - [`1.21.11-neoforge`](../../tree/1.21.11-neoforge) — Minecraft 1.21.11, JDK 21
