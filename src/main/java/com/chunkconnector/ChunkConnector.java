@@ -38,8 +38,21 @@ public class ChunkConnector {
 
     public ChunkConnector(IEventBus modEventBus, ModContainer modContainer) {
         Registration.register(modEventBus);
-        // SERVER config: every value here changes world behaviour rather than presentation, so it
+        // SYNCED config: every value here changes world behaviour rather than presentation, so it
         // belongs to whoever is running the world and is not something a client can disagree about.
-        modContainer.registerConfig(ModConfig.Type.SERVER, Config.SPEC);
+        //
+        // 26.3 IS THE FIRST RUNG BROKEN BY NEOFORGE RATHER THAN MINECRAFT. ModConfig.Type went from
+        // {COMMON, CLIENT, SERVER, STARTUP} to {LOCAL, CLIENT, SYNCED, STARTUP} - the axis is now
+        // "is it synchronised" rather than "which side owns it". SERVER is SYNCED: same ordinal,
+        // same two-path loading (instance-wide config/ as primary, the world's serverconfig/ as an
+        // override), and NeoForge's own javadoc still calls Type.SYNCED "server configs". NeoForge
+        // moved its own server config to SYNCED in the same release.
+        //
+        // It is a rename with a user-visible edge. ModConfig.Type.extension() is name().toLowerCase(),
+        // and the file is <modid>-<extension>.toml, so this config is chunkconnector-synced.toml here
+        // and was chunkconnector-server.toml below. The loader has no migration for that - checked,
+        // not assumed - so an existing file is not read and a fresh one is written with defaults. A
+        // server operator upgrading across this boundary has to rename the file by hand.
+        modContainer.registerConfig(ModConfig.Type.SYNCED, Config.SPEC);
     }
 }

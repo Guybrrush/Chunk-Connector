@@ -1,18 +1,18 @@
 package com.chunkconnector.client;
 
 
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
+import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
-import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.SectionPos;
@@ -207,12 +207,70 @@ public final class RegionHighlightRenderer {
     //
     // This is a new shape of break, and the worst one so far: a CONSTANT WHOSE MEANING INVERTED
     // while its spelling stayed put. Compiling, loading, registering and running all succeed.
+    //
+    // 26.3 MOVED ALL THREE OF THESE TYPES OUT OF BLAZE3D AND KEPT REVERSED-Z. Minecraft extracted
+    // its GPU abstraction into a separate library, `com.mojang.renderpearl`, with an explicit
+    // api/backend/frontend split and a Vulkan backend alongside OpenGL - blaze3d went from 376
+    // classes to 158, and `RenderPipeline`, `DepthStencilState` and `CompareOp` are now
+    // `renderpearl.api.pipeline` types. The move is a move: same records, same eight CompareOp
+    // constants in the same order, and `DepthStencilState` only gained a fifth `stencilTest`
+    // component with the 2-arg constructor intact.
+    //
+    // `DepthStencilState.DEFAULT` was checked rather than assumed, because 26.2 is the reason this
+    // paragraph exists: it is still `(GREATER_THAN_OR_EQUAL, true)` at 26.3, so the line below is
+    // still the right way round. That check cost one `javap` and would have been the only way to
+    // know.
     private static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
             .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(
                     ChunkConnector.MODID, "pipeline/region_surface"))
             .withCull(false)
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+            .build();
+
+    // 26.3 REPLACED THE SEPARATE TRANSLUCENCY TARGET WITH ORDER-INDEPENDENT TRANSPARENCY, and
+    // this is the one change on this rung that the compiler, the loader, the assertions AND the
+    // screenshots all miss.
+    //
+    // `OutputTarget` is deleted outright - not moved like the three types above - and
+    // `RenderSetupBuilder.setOutputTarget` with it. What the curtain used to ask for was
+    // `ITEM_ENTITY_TARGET`: a second framebuffer that translucent geometry was drawn into and
+    // composited from, so it blended correctly against everything already in the main target. At
+    // 26.3 that job belongs to OIT, and a render type says so by carrying a companion
+    // `OitPipelineSet` instead - three pipelines, one per OIT stage (depth bounds, transmittance,
+    // accumulate). Vanilla renamed `ENTITY_TRANSLUCENT_CULL_ITEM_TARGET` to
+    // `ENTITY_TRANSLUCENT_CULL` in the same release, which is the rename admitting the target is
+    // gone.
+    //
+    // WHY DELETING THE CALL AND STOPPING WOULD HAVE BEEN A LATENT CRASH. OIT is behind
+    // `improvedTransparency`, a plain boolean in Video Settings that defaults to FALSE - also set
+    // by a graphics preset, and toggleable from a debug keybind. With it off, nothing below is
+    // reached and a render type with no OIT set draws exactly as it always did. With it on,
+    // `SubmitNodeCollection` collapses every translucent bucket into one `oitTranslucent` phase -
+    // `afterTerrain` included, which is the bucket this listener submits to - and
+    // `PreparedRenderType.drawFromBufferOit` throws:
+    //
+    //     IllegalStateException: Render type <name> does not have OIT pipelines set up.
+    //
+    // So the failure is real, is a crash rather than a cosmetic fault, and is invisible to every
+    // instrument this project owns: it compiles, it loads, the three passes go green, and the
+    // screenshots look right - because the harness never turns the setting on. It was found by
+    // reading what the deleted method had been FOR, not by anything that ran.
+    //
+    // The base snippet is `OIT_DEBUG_FILLED_SNIPPET`, the OIT counterpart of the
+    // `DEBUG_FILLED_SNIPPET` the pipeline above is built from; vanilla pairs exactly these two for
+    // `debug_filled_box`. Note what it deliberately does NOT carry: no depth-stencil state and no
+    // colour-target state, because each OIT stage supplies its own. That is the 26.2 lesson from
+    // the other side - state you must own in one pass is state you must not restate in another -
+    // so the explicit `GREATER_THAN_OR_EQUAL` above is correct there and would be wrong here.
+    //
+    // The Identifier overload of `builder` is NeoForge's, and is not optional for a mod: the
+    // String one is deprecated and resolves the suffix into `minecraft:`, which would put three
+    // mod pipelines in vanilla's namespace and collide with any other mod that picked the same
+    // name.
+    private static final OitPipelineSet REGION_SURFACE_OIT = OitPipelineSet
+            .builder(Identifier.fromNamespaceAndPath(ChunkConnector.MODID, "region_surface"),
+                    RenderPipeline.builder(RenderPipelines.OIT_DEBUG_FILLED_SNIPPET))
             .build();
 
     // Pipelines have to be handed to the client's pipeline compiler before anything draws with
@@ -222,12 +280,18 @@ public final class RegionHighlightRenderer {
     @SubscribeEvent
     public static void onRegisterPipelines(RegisterRenderPipelinesEvent event) {
         event.registerPipeline(REGION_SURFACE_PIPELINE);
+        // And the OIT trio separately. registerOitPipelineSet exists because an OitPipelineSet is
+        // three pipelines rather than one, and all three need compiling before the OIT pass can
+        // draw with them; registering the set is not implied by registering the render type that
+        // carries it.
+        event.registerOitPipelineSet(REGION_SURFACE_OIT);
     }
 
     // 1.21.11 FINISHED WHAT 1.21.5 STARTED. At 1.21.5 the GPU state left `RenderStateShard` for
     // `RenderPipeline` and `CompositeState` kept the rest; at 1.21.11 `RenderStateShard` is gone
-    // outright, the leftovers are named types in the new `renderer.rendertype` package —
-    // `LayeringTransform` and `OutputTarget` — and `CompositeState` is `RenderSetup`, which also
+    // outright, the leftovers are named types in the new `renderer.rendertype` package -
+    // `LayeringTransform` and (until 26.3 deleted it) `OutputTarget` - and `CompositeState` is
+    // `RenderSetup`, which also
     // absorbed the loose buffer-size and sort flags that used to be positional arguments to
     // `create`. So `create` now takes a name and a setup, and nothing else.
     //
@@ -239,6 +303,9 @@ public final class RegionHighlightRenderer {
     // room to reserve in the immediate-mode buffer a `RenderType` drew into, and with
     // immediate-mode drawing gone (see the submit listener below) there is no such buffer left to
     // size. The call is deleted rather than replaced; nothing takes its place.
+    //
+    // `setOitPipelines` below is 26.3's replacement for `setOutputTarget`; the long note on
+    // REGION_SURFACE_OIT above is why it is not simply dropped.
     private static final RenderType REGION_SURFACE = RenderType.create(
             ChunkConnector.MODID + "_region_surface",
             RenderSetup.builder(REGION_SURFACE_PIPELINE)
@@ -247,7 +314,7 @@ public final class RegionHighlightRenderer {
                     // boundary is a pixel thick and runs alongside block faces, so at distance it
                     // would otherwise be within a depth buffer step of them.
                     .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-                    .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
+                    .setOitPipelines(REGION_SURFACE_OIT)
                     .createRenderSetup());
 
     // AFTER PARTICLES, and at 1.21.8 that is said by the PARAMETER TYPE rather than by a check.

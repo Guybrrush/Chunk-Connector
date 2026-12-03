@@ -158,11 +158,52 @@ quietly acquiring and keeping a depth-write flag is the argument. But the price 
 convention flip is now a silent bug rather than an inherited fix, and the only instrument that
 reads it is your eyes.
 
+### An eighth, behind a setting the tests never touch
+
+26.3 produced one that is worse than the seventh in a specific way: it is a **hard crash**, not a
+cosmetic fault, and every instrument this project owns reported green anyway.
+
+26.3 deleted `OutputTarget` — the thing that used to say which framebuffer a render type drew
+into — and `RenderSetupBuilder.setOutputTarget` with it, because order-independent transparency
+replaced the composite-from-a-second-target model. A render type now carries a companion
+`OitPipelineSet` instead. The obvious port is to drop the call that no longer compiles:
+
+```java
+RenderSetup.builder(REGION_SURFACE_PIPELINE)
+        .sortOnUpload()
+        .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+        .createRenderSetup()          // and nothing where setOutputTarget used to be
+```
+
+That compiles, loads, registers, draws, and passes **every assertion on this page**. OIT sits
+behind `improvedTransparency`, a plain checkbox in Video Settings that **defaults to off** — also
+set by a graphics preset and toggleable from a debug keybind. With it off nothing reaches the OIT
+path. With it on, `SubmitNodeCollection` collapses every translucent bucket into one
+`oitTranslucent` phase — `afterTerrain` included, which is the bucket this mod submits to — and
+`PreparedRenderType.drawFromBufferOit` throws on the first frame a region is visible:
+
+```
+java.lang.IllegalStateException: Render type chunkconnector_region_surface does not have OIT
+pipelines set up.
+    at PreparedRenderType.drawFromBufferOit(PreparedRenderType.java:34)
+```
+
+**This was built and watched happening, not reasoned about.** A jar with the call simply dropped
+was put in front of a 26.3 client with the setting on; it died on the first frame after one chunk
+was linked, with the crash report above. The same jar had just produced control 29/29, loading
+10/10, visual 7/7 and admin 14/14. The screenshots looked right, because the harness never turns
+the setting on.
+
+So the eighth question is not "did it break" but **"did it break anywhere the tests do not go"** —
+and the honest answer is that this project's instruments only ever measure the default
+configuration of one client. The fix was found by reading what the deleted method had been *for*,
+which is the only detector this category has.
+
 ## Run results
 
-The jar built on **this** branch, with `minecraft_version_range` widened while probing so the
-loader will accept it, launched on each version through `../Version-Runner` and put through all
-three passes: `loading-pass.ps1` (10 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
+The jar built on **this** branch, launched through `../Version-Runner` and put through all three
+passes: `loading-pass.ps1` (10 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14). No
+range widening was needed this time - there is no version above to probe.
 
 A control run comes first every time, now as a script: `../Dev-Harness/control-pass.ps1`, run with
 the mod absent. If the instrument is broken, a failure higher up means nothing — and it has now
@@ -171,48 +212,58 @@ found instrument breaks on five consecutive rungs: four at 1.21.8, four at 1.21.
 discovery that its own first assertion had never checked anything. See "the instrument broke
 first".
 
+**26.3 is the first rung in six where it did not break at all** - 29/29 with nothing changed in
+`Compat.java`, so this is also the first rung that owes no regression sweep. The reason is
+legible rather than lucky: 26.3 extracted the GPU abstraction into `com.mojang.renderpearl` and
+left `blaze3d`'s window, platform and vertex layer where it was. The harness drives a client;
+the mod draws with a pipeline. The split happened to fall between them.
+
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
-| 26.2 | 26.2.0.95 | yes | 10/10 | 7/7 | 14/14 |
+| 26.3 | 26.3.0.119 | yes | 10/10 | 7/7 | 14/14 |
 
-**This branch supports `[26.2]` exactly, and that is the whole 26.2 line** — every NeoForge 26.2
-build targets Minecraft 26.2, so the pin is not narrower than the evidence.
+**This branch supports `[26.3]` exactly, and that is the whole 26.3 line** - NeoForge has published
+41 final builds in the 26.3 series, from 26.3.0.76 to 26.3.0.119, and every one of them targets
+Minecraft 26.3, so the pin is not narrower than the evidence.
 
-Both boundaries are clean and both are gaps in NeoForge or Minecraft, not in the mod:
+Both boundaries are clean, and the one above is of a kind this page has not had before:
 
-- **Below:** 26.1 is its own Minecraft version with its own branch, `26.1-neoforge`. Nothing sits
-  between them.
-- **Above:** the 26.2 jar, range widened to `[26.2,27)`, crashes on launch at 26.3.0.119 with
-  `NoSuchFieldError: ModConfig$Type does not have member field 'SERVER'` — raised during
-  `constructMods`, in `ChunkConnector`'s constructor, at the line that registers the server
-  config. `javap` on both loaders says why: 26.2's `ModConfig.Type` is
-  `{COMMON, CLIENT, SERVER, STARTUP}` and 26.3's is `{LOCAL, CLIENT, SYNCED, STARTUP}`. NeoForge
-  has reworked what a config *is* — the axis went from "which side owns it" to "is it
-  synchronised" — so the next rung's fix is a decision about this mod's config rather than a
-  rename. It is the first boundary in the climb that is a **NeoForge** change rather than a
-  Minecraft one.
+- **Below:** 26.2 is its own Minecraft version with its own branch, `26.2-neoforge`. Nothing sits
+  between them. The 26.2 jar, range widened, dies here with `NoSuchFieldError: ModConfig$Type does
+  not have member field 'SERVER'` - the boundary that branch recorded, and the one this rung
+  fixed.
+- **Above:** nothing. **26.3.0.119 is the newest NeoForge build in existence**, and there is no
+  26.4 or 27.x, not even a beta. For the first time in this climb the upward boundary is not a
+  version that breaks the jar but the end of the tree, so there is nothing to probe and nothing to
+  record. This branch is the top.
 
-That crash is the 1.21.5 and 26.1 shape again — a missing symbol raised while FML is still
-constructing mods, before anything of the mod's own has run. It is the first time the class that
-dies first has not been `RegionHighlightRenderer`.
-
-For 26.1.2 see `26.1-neoforge`; for 1.21.11, `1.21.11-neoforge`; for 1.21.10,
+For 26.2 see `26.2-neoforge`; for 26.1.2, `26.1-neoforge`; for 1.21.11, `1.21.11-neoforge`; for 1.21.10,
 `1.21.10-neoforge`; for 1.21.8, `1.21.8-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and
 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`.
 
-The screenshots were looked at, not just counted, and on this rung that was the only way the
-largest problem could have been found at all. The boundary renders correctly: solid where it
-should be, occluded by the trees and the hillside in front of it on generated terrain, blending
-through itself where two walls overlap. That is what proves the reversed-Z depth fix, the move to
-`SubmitCustomGeometryEvent`, and the choice of the `AFTER_TERRAIN` bucket over the documented
-`submitCustomGeometry` — all three are invisible to every assertion in the three passes, and all
-three would have failed silently. The chunk-map overlay still draws its grid, its text, its
-coloured cells and its player marker. The admin panel was photographed separately, populated,
-because `admin-pass.ps1` asserts on it without ever capturing it.
+The screenshots were looked at, not just counted, and on this rung they were looked at **twice** -
+once with improved transparency off and once with it on, because off is the only state the three
+passes ever see. The boundary renders correctly in both: occluded by the terrain steps and the
+hillside in front of it on generated terrain, blending over the tree trunk and leaves behind it.
+With OIT on that is also the proof that `setOitPipelines` is wired correctly, since the
+alternative is not a wrong-looking frame but a crash. The chunk-map overlay still draws its grid,
+its text, its coloured cells and its player marker. The admin panel was photographed separately,
+populated, because `admin-pass.ps1` asserts on it without ever capturing it.
 
-The client log was read too: zero `ERROR` or `FATAL` lines with the mod installed, and the
-loading pass's own log-cleanliness assertion passed, so nothing was deprecated or complained
-about this time.
+One thing the captures show that is **not** a 26.3 regression: a single-chunk region fills the
+whole frame with its colour at close range, and the crosshair readout is drawn in the region's own
+colour against that wash, so it reads colour-on-colour. Both are long-standing and are on this
+page's open list, not this rung's.
+
+The client log was read too: zero `ERROR` or `FATAL` lines from the mod, and the loading pass's
+own log-cleanliness assertion passed. The log does carry vanilla's own `oshi` failures reading
+Windows performance counters, inside `SystemReport.ignoreErrors` where vanilla swallows them -
+present with the mod absent as well, and not ours.
+
+Worth recording from that log: **26.3 ran on Vulkan**, not OpenGL -
+`com.mojang.renderpearl.backend.vulkan.VulkanBackend: Preferring discrete GPU`. The renderpearl
+extraction is not a repackaging exercise; it shipped a second backend and that backend is the
+default on this machine. Every 26.3 result on this page was measured through it.
 
 ### What 1.21.8 needed
 
@@ -528,6 +579,69 @@ would not be a fallback, it would be wrong names on a different jar. The cost is
 method parameters decompile as `p_123456_`. The build also needs **Java 25** — Mojang ships it to
 end users from 26.1, so 21 will not load — and ModDevGradle **2.0.149**. This is the first rung in
 the climb that changes the language level.
+
+### What 26.3 needed
+
+**Ten compile errors in two files, from two changes — one of them the largest single refactor in
+the climb so far, and the other the first break NeoForge has ever caused here.** And then one more
+edit that nothing reported, because the method it replaced had simply ceased to exist.
+
+**Minecraft extracted its GPU abstraction into a separate library.** `com.mojang.blaze3d` went
+from 376 classes to 158; `com.mojang.renderpearl` arrived with 269, split into `api`, `backend`
+and `frontend` — and the backend has **two** implementations, OpenGL and Vulkan. `RenderPipeline`,
+`DepthStencilState` and `CompareOp` are now `renderpearl.api.pipeline` types. That is four of this
+rung's ten errors and all four are import lines.
+
+What survived matters as much as what moved. `blaze3d` kept `platform.Window`,
+`platform.InputConstants`, `vertex.PoseStack`, `vertex.VertexConsumer` and `pipeline.RenderTarget`
+— the window, input and vertex layer. The split is between *talking to a GPU* and *talking to a
+game*, and it is clean enough that the Dev Harness, which only ever does the latter, needed no
+change at all.
+
+The move is a move, checked rather than assumed: `CompareOp` has the same eight constants in the
+same order, and `DepthStencilState` is the same record with one component added (`stencilTest`,
+contributed by NeoForge) and the two-argument constructor intact. **`DepthStencilState.DEFAULT` is
+still `(GREATER_THAN_OR_EQUAL, true)`** — reversed-Z survives, so 26.2's fix is still the right way
+round. That is one `javap` and it is the only thing that could have told us.
+
+**`ModConfig.Type` lost `SERVER`.** The first boundary in this climb caused by NeoForge rather
+than Minecraft: `{COMMON, CLIENT, SERVER, STARTUP}` became `{LOCAL, CLIENT, SYNCED, STARTUP}`, so
+the axis is now "is it synchronised" rather than "which side owns it". `SERVER` is `SYNCED`, and
+that was established three ways rather than guessed — same ordinal (2), NeoForge moved its own
+server config to `SYNCED` in the same release, and the loader's log string
+`"...with default server config"` was edited to `"...with default synced config"` in place. The
+two-path loading is unchanged too: instance-wide `config/` as primary, the world's `serverconfig/`
+as an override, exactly as at 26.2.
+
+It is a rename with a user-visible edge, and the edge is not the mod's to fix.
+`ModConfig.Type.extension()` is `name().toLowerCase()` and the file is `<modid>-<extension>.toml`,
+so the config is `chunkconnector-synced.toml` here and was `chunkconnector-server.toml` below.
+There is **no migration in the loader** — grepped for, not assumed — so an existing file is not
+read and a fresh one is written with defaults. A server operator crossing this boundary has to
+rename the file by hand. Worth saying out loud in a release note.
+
+**And the edit nothing reported.** `OutputTarget` was deleted outright rather than moved, taking
+`setOutputTarget` with it, because order-independent transparency replaced the draw-to-a-second-
+target model; vanilla renamed `ENTITY_TRANSLUCENT_CULL_ITEM_TARGET` to `ENTITY_TRANSLUCENT_CULL`
+in the same release, which is the rename conceding the target is gone. The replacement is a
+companion `OitPipelineSet` on the render type — three pipelines, one per OIT stage. Dropping the
+call instead would have compiled and passed every test on this page and crashed any player who
+ticks Improved Transparency; see "an eighth, behind a setting the tests never touch", where that
+jar was built and watched dying.
+
+Two details of the fix are worth keeping. The base snippet is `OIT_DEBUG_FILLED_SNIPPET`, which
+deliberately carries **no** depth-stencil or colour-target state because each OIT stage supplies
+its own — the 26.2 lesson seen from the other side, since the explicit `GREATER_THAN_OR_EQUAL`
+that is right on the main pipeline would be wrong here. And the `Identifier` overload of
+`OitPipelineSet.builder` is not optional for a mod: the `String` one is deprecated and resolves
+into `minecraft:`, which would file three mod pipelines under vanilla's namespace.
+
+**Nothing else needed touching.** `ChunkPos`, `SavedDataType`, `GuiGraphicsExtractor`,
+`SubmitCustomGeometryEvent`, `RenderPhaseKeys.AFTER_TERRAIN`, `CustomFeatureRenderer.Submit` and
+`LayeringTransform.VIEW_OFFSET_Z_LAYERING` are all unchanged. `TicketType` is the same three-field
+record for a third version, and `level = 33 - radius` holds for a **sixth** consecutive one -
+`addTicketWithRadius` still computes `ChunkLevel.byStatus(FULL) - radius`, and `byStatus(FULL)` is
+still 33.
 
 ### What 26.2 needed
 
