@@ -160,10 +160,18 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-admin') {
 # In a real install this happens once, on upgrade, and NeoForge keeps the values it can. Here it
 # is pure cross-version noise, so the fix belongs at the source. Only this mod's own file, by
 # exact name, and only with no world loaded - the server config is read when the world opens.
-$conf = Join-Path $RunDir 'config\chunkconnector-server.toml'
-if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq 'chunkconnector-server.toml') {
+$conf = Join-Path $RunDir 'config\chunkconnector-synced.toml'
+if ((Split-Path $conf -Leaf) -ne 'chunkconnector-synced.toml') {
+    throw "config reset is aimed at the wrong file: $conf"
+}
+if (Test-Path $conf) {
     Remove-Item $conf -Force
     '  removed the previous run''s config'
+} else {
+    # Say so. This file was chunkconnector-server.toml until 26.3 renamed ModConfig.Type SERVER
+    # to SYNCED, and the step went on matching nothing without a word. A cleanup that cannot
+    # report doing nothing is indistinguishable from one that works.
+    '  no previous config to remove'
 }
 
 # A known window, because every coordinate below is derived from it.

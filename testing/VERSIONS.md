@@ -1128,6 +1128,52 @@ that way the first time and passed for the wrong reason until the screenshot was
 
 ## What is still not covered
 
+**One NeoForge build per line, and the jar accepts them all.** Every branch pins
+`minecraft_version_range` tightly, but the `neoforge` dependency is `[1,)` - unbounded. So the
+loader will accept this jar on *any* NeoForge build targeting the right Minecraft version, and
+exactly one of them was ever run: the newest of the line. For 26.3 that is 1 of 41 finals; on the
+1.21.1 branch it is 1 of 263. NeoForge's API is not frozen within a Minecraft line, so the
+untested direction is **downward** - a mod compiled against the newest build can call something an
+older build of the same line does not have, and the result is a `NoSuchMethodError` the version
+range will not prevent.
+
+For 26.3 the one API this rung newly depends on was checked across the line rather than assumed:
+`RegisterRenderPipelinesEvent` has the same three methods, `registerOitPipelineSet` included, in
+26.3.0.76 and 26.3.0.119. That is one API on one branch. The general gap stands, and the honest
+fix is a floor on the `neoforge` range rather than more testing.
+
+**And the passes had the same bug this rung.** `loading-pass.ps1` and `admin-pass.ps1` reset the
+mod's config between runs by deleting it by exact name - and the name was
+`chunkconnector-server.toml`, which 26.3 renamed. The guard re-checked the filename it had just
+built, so it matched nothing and said nothing, and the step became a permanent no-op the moment
+the config type changed. It was found by grepping these scripts for something else entirely.
+
+Both now aim at `chunkconnector-synced.toml`, **throw** if pointed at any other name, and print
+`no previous config to remove` when there is nothing there - because a cleanup that cannot report
+doing nothing is indistinguishable from one that works. That is the eighth instance of this
+project's recurring fault, and the first one found in the test scripts rather than in the harness.
+
+**Non-default client settings.** Everything on this page is one client in its default
+configuration. 26.3 showed what that misses: a jar that passed all four passes and looked right in
+every screenshot crashed on the first frame for anyone who ticked Improved Transparency. Graphics
+settings, resource packs, GUI scales other than 2 and window sizes other than 854x480 are
+exercised by nothing here.
+
+**Dedicated servers and more than one player.** Every pass drives a single-player client, so the
+server side is always the integrated one, in the same JVM, with one player who is always an
+operator and always in the name cache. Nothing here starts a dedicated server, joins one, or has
+two clients disagree - which is also why the permission and offline-name gaps above cannot be
+closed with the current harness.
+
+**One machine, one GPU, one driver.** All rendering results come from a single NVIDIA laptop GPU.
+From 26.3 they come through **Vulkan**, since that is what renderpearl picks here - so the OpenGL
+backend of the very same version is untested, as is every other vendor's driver.
+
+**The older branches were measured with a weaker instrument.** The suite grew as the climb went
+on: the loading pass had 9 assertions below 1.21.11 and has 10 now, and the control pass went from
+20 checks to 29. A green row near the bottom of the table was green against fewer questions than a
+green row near the top, and those branches have not been re-run with the current suite.
+
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
 packet is not a command and anything can send one. Proving that needs a second, unprivileged
 client, and the harness drives one.
