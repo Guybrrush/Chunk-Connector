@@ -10,6 +10,7 @@ stops that.
 
 | Minecraft | Loader |
 | --- | --- |
+| 1.21.11 | NeoForge |
 | 1.21.10 | NeoForge |
 | 1.21.8 | NeoForge |
 | 1.21.5 | NeoForge |
@@ -46,12 +47,13 @@ Works with any machine that spans a chunk border, not one particular mod's. No d
 mixins.
 
 Full controls, commands and config options are in the README of each version:
-**[1.21.10](../../tree/1.21.10-neoforge)** · **[1.21.8](../../tree/1.21.8-neoforge)** · **[1.21.5](../../tree/1.21.5-neoforge)** · **[1.21.3 – 1.21.4](../../tree/1.21.3-neoforge)** · **[1.21 – 1.21.1](../../tree/1.21.1-neoforge)**
+**[1.21.11](../../tree/1.21.11-neoforge)** · **[1.21.10](../../tree/1.21.10-neoforge)** · **[1.21.8](../../tree/1.21.8-neoforge)** · **[1.21.5](../../tree/1.21.5-neoforge)** · **[1.21.3 – 1.21.4](../../tree/1.21.3-neoforge)** · **[1.21 – 1.21.1](../../tree/1.21.1-neoforge)**
 
 ## Source
 
 This branch holds no code. Each Minecraft version is on its own branch.
 
+- [`1.21.11-neoforge`](../../tree/1.21.11-neoforge) — Minecraft 1.21.11, JDK 21
 - [`1.21.10-neoforge`](../../tree/1.21.10-neoforge) — Minecraft 1.21.10, JDK 21
 - [`1.21.8-neoforge`](../../tree/1.21.8-neoforge) — Minecraft 1.21.8, JDK 21
 - [`1.21.5-neoforge`](../../tree/1.21.5-neoforge) — Minecraft 1.21.5, JDK 21
