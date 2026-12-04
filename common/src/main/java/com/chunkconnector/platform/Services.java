@@ -7,6 +7,7 @@ import com.chunkconnector.debug.ChunkDebugTracker;
 import com.chunkconnector.region.RegionActivator;
 
 import net.minecraft.server.level.TicketType;
+import net.minecraft.util.datafix.DataFixTypes;
 
 // The shared singletons, and the one registry object the shared code needs a loader to create.
 //
@@ -58,6 +59,20 @@ public final class Services {
     }
 
     public static final Bound<TicketType> REGION_TICKET = new Bound<>("Services.REGION_TICKET");
+
+    // The datafix type for the region store, which is a loader difference and not a choice.
+    //
+    // NeoForge patches vanilla so that SavedDataType's dataFixType may be null - its own comment
+    // says "we do not have update logic compatible with DFU, several downstream patches from this
+    // record are made to support a nullable type" - and adds three-argument constructors that pass
+    // null. Vanilla has only the four-argument form, and DimensionDataStorage dereferences the
+    // value when it loads an existing file. So on Forge and Fabric a null would work on a fresh
+    // world and throw on the SECOND load, which is a fault that survives any short test.
+    //
+    // NeoForge therefore binds null deliberately. A loader that never binds at all is a different
+    // state and still complains.
+    public static final Bound<DataFixTypes> SAVED_DATA_FIX_TYPE =
+            new Bound<>("Services.SAVED_DATA_FIX_TYPE");
 
     private Services() {
     }

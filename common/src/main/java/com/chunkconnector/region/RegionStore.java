@@ -18,6 +18,8 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
+import com.chunkconnector.platform.Services;
+
 // Every region in one dimension, persisted with that dimension's save data.
 //
 // Being per-level is doing real work here: SavedData is stored per dimension, so a region
@@ -48,8 +50,18 @@ public class RegionStore extends SavedData {
             .xmap(RegionStore::fromList, RegionStore::toList)
             .codec();
 
-    public static final SavedDataType<RegionStore> TYPE =
-            new SavedDataType<>("chunkconnector_regions", RegionStore::new, CODEC);
+    // NOT a static initialiser. The datafix type comes from the loader module (see
+    // Services.SAVED_DATA_FIX_TYPE), and a static field would capture it before the module has
+    // had a chance to bind. Built on first use instead, which is inside a server tick.
+    private static SavedDataType<RegionStore> type;
+
+    private static SavedDataType<RegionStore> type() {
+        if (type == null) {
+            type = new SavedDataType<>("chunkconnector_regions", RegionStore::new, CODEC,
+                    Services.SAVED_DATA_FIX_TYPE.get());
+        }
+        return type;
+    }
 
     private static RegionStore fromList(List<ChunkRegion> loaded) {
         RegionStore store = new RegionStore();
@@ -72,7 +84,7 @@ public class RegionStore extends SavedData {
     }
 
     public static RegionStore get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(TYPE);
+        return level.getDataStorage().computeIfAbsent(type());
     }
 
     // A read-only VIEW, not a copy. RegionActivator walks this once per level per tick, so the

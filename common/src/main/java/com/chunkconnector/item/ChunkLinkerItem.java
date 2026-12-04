@@ -2,6 +2,8 @@ package com.chunkconnector.item;
 
 import java.util.function.Consumer;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -12,7 +14,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
-import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
@@ -64,10 +65,18 @@ public class ChunkLinkerItem extends Item {
         }
     }
 
-    @Override
-    public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
-        Level level = context.getLevel();
-        Player player = context.getPlayer();
+    // THE HOOK ITSELF IS LOADER-SPECIFIC, SO ONLY THE BODY LIVES HERE.
+    //
+    // The Forge family has Item.onItemUseFirst, documented as "called when the item is used,
+    // before the block is activated" - exactly the priority a wand needs, since a plain useOn
+    // would open the chest or machine being pointed at instead of linking its chunk, and the
+    // chunks worth linking are precisely the ones full of such blocks. It is an EXTENSION METHOD,
+    // though: vanilla Item has nothing like it, so Fabric cannot override it and reaches the same
+    // priority through UseBlockCallback instead. Each loader module wires its own hook to this.
+    //
+    // Note this was invisible to an import scan too. The file named no loader class; it overrode
+    // a method that only exists because the loader added it.
+    public static InteractionResult useOnChunk(Level level, @Nullable Player player, ChunkPos pos) {
         if (player == null) {
             return InteractionResult.PASS;
         }
@@ -77,7 +86,6 @@ public class ChunkLinkerItem extends Item {
             return InteractionResult.SUCCESS;
         }
 
-        ChunkPos pos = new ChunkPos(context.getClickedPos());
         RegionEditor.link((ServerLevel) level, (ServerPlayer) player, pos,
                 Services.activator());
         return InteractionResult.SUCCESS;

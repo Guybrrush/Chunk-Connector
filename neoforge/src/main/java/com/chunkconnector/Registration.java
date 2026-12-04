@@ -16,6 +16,7 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import com.chunkconnector.item.ChunkLinkerItem;
+import com.chunkconnector.item.NeoForgeChunkLinkerItem;
 import com.chunkconnector.platform.Services;
 
 public class Registration {
@@ -113,7 +114,7 @@ public class Registration {
     // `props -> new ChunkLinkerItem(new Item.Properties()...)` compiles perfectly and fails exactly
     // the way the old code did.
     public static final DeferredItem<ChunkLinkerItem> CHUNK_LINKER = ITEMS.registerItem("chunk_linker",
-            props -> new ChunkLinkerItem(props.stacksTo(1).attributes(REACH)));
+            props -> new NeoForgeChunkLinkerItem(props.stacksTo(1).attributes(REACH)));
 
     public static void register(IEventBus modEventBus) {
         ITEMS.register(modEventBus);
@@ -122,6 +123,9 @@ public class Registration {
         // DeferredHolder is already a Supplier, so the shared code gets the holder itself rather
         // than a resolved value - it must not be resolved until the registry is frozen.
         Services.REGION_TICKET.bind(REGION_TICKET);
+        // Deliberately null: NeoForge patches vanilla to accept it, and that is what the
+        // three-argument SavedDataType constructors this branch used to call were passing.
+        Services.SAVED_DATA_FIX_TYPE.bind(() -> null);
     }
 
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {

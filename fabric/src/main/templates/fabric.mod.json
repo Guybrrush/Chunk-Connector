@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "Link adjacent chunks into a region that loads and unloads as one unit, so a machine built across a chunk border never has one half ticking against a frozen other half.",
+  "license": "${mod_license}",
+  "icon": "logo.png",
+  "accessWidener": "chunkconnector.accesswidener",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.chunkconnector.FabricMod"
+    ],
+    "client": [
+      "com.chunkconnector.FabricModClient"
+    ]
+  },
+  "depends": {
+    "minecraft": "${fabric_minecraft_range}",
+    "fabricloader": "${fabric_loader_range}",
+    "fabric-api": "${fabric_api_range}"
+  }
+}

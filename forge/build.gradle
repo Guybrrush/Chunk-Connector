@@ -1,0 +1,80 @@
+// The Forge jar.
+//
+// Forge needs ForgeGradle, which is a different toolchain from the NeoForge module's
+// ModDevGradle - version 7 from Minecraft 1.20 up, read out of Forge's own MDK. Neither
+// Architectury Loom nor moddev.legacyforge reaches past Forge 1.20.1, so there is no shared
+// toolchain to fall back on. This shape is copied from the 1.21.10 MDK rather than guessed:
+// minecraft.mavenizer, fg.forgeMaven and minecraft.dependency are all ForgeGradle 7 specifics.
+plugins {
+    id 'java'
+    id 'idea'
+    id 'net.minecraftforge.gradle' version '[7.0.3,8)'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// THE SHARED SOURCE IS INCLUDED, NOT DEPENDED ON. See settings.gradle for why that is the only
+// arrangement that works across three toolchains.
+sourceSets.main.java.srcDir '../common/src/main/java'
+sourceSets.main.resources.srcDir '../common/src/main/resources'
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+        }
+        register('client')
+        register('server') {
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    // useDefaultAccessTransformer picks up META-INF/accesstransformer.cfg (ForgeGradle 7 exposes
+    // the AT container on the DEPENDENCY, not on the minecraft extension). Without it the file is
+    // packaged into the jar and read at runtime but never applied to the dev-time Minecraft, so
+    // the module still fails to compile.
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}") {
+        useDefaultAccessTransformer()
+    }
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            forge_version          : forge_version,
+            forge_version_range    : forge_version_range,
+            forge_loader_range     : forge_loader_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

@@ -1,0 +1,65 @@
+// The Fabric jar.
+//
+// Loom, which is a third toolchain again - neither ModDevGradle nor ForgeGradle. The one choice
+// here that matters is officialMojangMappings(): with it the shared source in common/ compiles
+// unchanged, because it sees the same Minecraft names the other two modules see. Yarn would rename
+// every class and method, and common/ would stop being the same files and become a parallel copy.
+plugins {
+    id 'fabric-loom' version '1.19.7'
+    id 'idea'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// THE SHARED SOURCE IS INCLUDED, NOT DEPENDED ON. See settings.gradle.
+sourceSets.main.java.srcDir '../common/src/main/java'
+sourceSets.main.resources.srcDir '../common/src/main/resources'
+
+loom {
+    accessWidenerPath = file('src/main/resources/chunkconnector.accesswidener')
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    // Vanilla does not ship javax.annotation. NeoForge and Forge both put JSR-305 on the compile
+    // classpath, so common/ uses javax.annotation.Nullable and Fabric alone has to be told where
+    // it comes from. compileOnly: annotations are not needed at runtime and are not shipped.
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            fabric_minecraft_range : fabric_minecraft_range,
+            fabric_loader_range    : fabric_loader_range,
+            fabric_api_range       : fabric_api_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

@@ -1,0 +1,5 @@
+accessWidener v2 named
+
+# See the Forge module's accesstransformer.cfg for why this is needed: NeoForge publishes this
+# method, vanilla keeps it protected, and common/ was written against NeoForge.
+accessible method net/minecraft/server/level/ChunkMap getVisibleChunkIfPresent (J)Lnet/minecraft/server/level/ChunkHolder;

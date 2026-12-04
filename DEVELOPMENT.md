@@ -205,6 +205,66 @@ wiring mistake. The defaults in `Config` must therefore agree with the ones each
 two of the five were wrong when first written and were caught by reading the loader's own
 `defineInRange` calls rather than by trusting the guess.
 
+### Loader-free is not something an import scan can tell you
+
+`common/` was declared loader-free because it contained no `net.neoforged` import. That was wrong,
+and compiling it against the other two loaders' Minecraft is what proved it wrong. Three
+dependencies on NeoForge were hiding in code that names no loader class at all:
+
+| | |
+| --- | --- |
+| widened access | `ChunkMap.getVisibleChunkIfPresent` is public on NeoForge, protected in vanilla |
+| an added overload | `SavedDataType`'s three-argument form is NeoForge's, not vanilla's |
+| an extension method | `Item.onItemUseFirst` is Forge-family only; vanilla `Item` has nothing like it |
+
+Each is a call to something that looks like plain Minecraft and happens to be reachable only on the
+loader the code was written against. No amount of grepping finds them.
+
+**So the first step on any new loader module is to compile `common/` against that loader's Minecraft
+with no loader sources present at all.** It needs no ported code, it runs in one task, and it
+catches the entire class of fault that inspection cannot.
+
+The `SavedDataType` one deserves singling out. NeoForge adds constructors that pass `null` for the
+datafix type, and its own patch comment explains why that is safe there: *"we do not have update
+logic compatible with DFU, several downstream patches from this record are made to support a
+nullable type."* Vanilla has only the four-argument form, and `DimensionDataStorage` dereferences
+the value - but **only when a save file already exists**. A `null` on Forge or Fabric would
+therefore work perfectly on a fresh world and throw on the second load. That is a fault no short
+test catches; it arrives as a player's bug report. The datafix type is a seam
+(`Services.SAVED_DATA_FIX_TYPE`) for that reason, with NeoForge binding `null` deliberately - and a
+binding of `null` is distinguishable from never having bound at all, so the seam still complains
+about a module that forgot.
+
+Access widening is a per-module build input, not something the shared code can express: Forge takes
+`META-INF/accesstransformer.cfg` declared on the Minecraft *dependency* (ForgeGradle 7 puts the
+container there, not on the `minecraft` extension), and Fabric takes an access widener named in
+`fabric.mod.json`. Vanilla also has no `javax.annotation`, which both Forge and NeoForge put on the
+classpath and Fabric does not, so the Fabric module declares JSR-305 `compileOnly`.
+
+### The wrapper has to satisfy all three toolchains
+
+Each toolchain sets its own minimum Gradle, and the branch's wrapper has to clear the highest of
+them. On this branch:
+
+| | |
+| --- | --- |
+| ModDevGradle 2.0.143 (NeoForge) | the version the branch already used |
+| ForgeGradle 7 | refuses below Gradle 9.3.0 |
+| Fabric Loom 1.19.7 | refuses below Gradle 9.8.0 |
+
+So the wrapper moved from 9.2.1 to 9.8.0. Two things about that are worth knowing before repeating
+it on another rung.
+
+The `wrapper` task cannot perform the bump once the Forge module exists. Gradle configures every
+project before running any task, so configuring `forge` fails on the old Gradle and the wrapper
+task never gets the chance to run. Edit `distributionUrl` directly, or add the module afterwards.
+
+A wrapper bump is a change to the whole build, not to the module that forced it, so the NeoForge
+jar has to be re-proved rather than assumed. It was: byte-for-byte identical across the bump, all
+56 entries. That check is cheap and worth repeating each time the wrapper moves, because a
+toolchain change that silently alters the one jar already play-tested is the kind of fault that
+gets attributed to a code change three rungs later.
+
 ### Which loaders exist at which versions
 
 Measured from Forge's `promotions_slim.json`, Fabric's meta API and NeoForge's Maven metadata:
@@ -222,3 +282,97 @@ Fabric floor is a statement about fabric-api, not about the loader.
 Toolchains, read out of Forge's own MDK: ForgeGradle 6 on the 1.18 branches, ForgeGradle 7 from
 1.20 up. Architectury Loom and `moddev.legacyforge` both stop at Forge 1.20.1, which is why the
 shared-source arrangement above is the one that works at every rung rather than only the old ones.
+
+### Forge is not a NeoForge dialect
+
+The two forked in 2023 and the API shapes have drifted much further than the shared ancestry
+suggests. Measured against Forge 60.1.18 for MC 1.21.10, by reading the actual class list and
+sources rather than assuming:
+
+**Events are per-event buses, not an annotation scan.** Forge runs EventBus 7, where every event
+is a record carrying its own bus as a static field:
+
+    record Post(BooleanSupplier haveTimeSupplier, MinecraftServer server)
+            implements RecordEvent, ServerTickEvent {
+        public static final EventBus<Post> BUS = EventBus.create(Post.class);
+    }
+
+So a listener is `TickEvent.ServerTickEvent.Post.BUS.addListener(e -> ...)`, registered
+imperatively from the mod constructor. NeoForge's `@EventBusSubscriber` class scan has no
+equivalent here. The annotations that do exist sit elsewhere than on NeoForge: `@Mod` is
+`net.minecraftforge.fml.common.Mod`, `EventBusSubscriber` is NESTED inside it
+(`Mod$EventBusSubscriber`), and `@SubscribeEvent` is
+`net.minecraftforge.eventbus.api.listener.SubscribeEvent` - an eventbus artifact class, not a
+Forge one. This is also why the MDK sets `eventbus.api.strictRuntimeChecks` and applies the
+`eventbus-validator` annotation processor.
+
+**There is no level-render event.** Forge 1.21.10's entire `client/event` package contains no
+`RenderLevelStageEvent`, no stage enum, and nothing with "Stage" or "Pipeline" in the name. The
+replacement is the MC 1.21.9 frame graph: `AddFramePassEvent` lets you add a named pass, and
+`FramePassManager.PassDefinition` gives you `extracts(bundle, pass, deltaTracker)` to declare
+targets and `executes(LevelRenderState state)` to draw.
+
+That turns out to be a near-match for what this mod already does. The NeoForge renderer touches
+its event exactly twice - `getLevelRenderState()` and `getPoseStack()` - and takes its buffer
+source from `Minecraft.getInstance()`, which is loader-neutral. Forge's `executes` hands over the
+same `LevelRenderState`. So the render seam is those two values and nothing else, which is why the
+renderer body can live in `common/` instead of being written twice.
+
+**Nothing in Forge mentions RenderPipeline** - zero hits across all 4929 classes in every
+artifact on the compile classpath. There is no counterpart to `RegisterRenderPipelinesEvent`, so
+a custom pipeline cannot be registered. It does not need to be: vanilla's `GlDevice.getPipeline`
+is `pipelineCache.computeIfAbsent(p, p -> compilePipeline(p, defaultShaderSource))`, so a pipeline
+compiles on first draw, and `precompilePipeline` is only a startup warm-up over
+`RenderPipelines.getStaticPipelines()`. NeoForge's event buys an earlier compile, not the ability
+to compile at all - and this mod's pipeline is built from `DEBUG_FILLED_SNIPPET`, so its shaders
+are vanilla files that `defaultShaderSource` resolves. CAVEAT: that is read off the source, not
+observed. Confirm the highlight actually draws the first time a Forge client renders it.
+
+**Networking is channel-based.** `ChannelBuilder`, `Channel`, `EventNetworkChannel` and
+`CustomPayloadEvent`; no `PayloadRegistrar` and no `RegisterPayloadHandler`. The payload records
+themselves are vanilla (`CustomPacketPayload`, `StreamCodec`) so they stay in `common/`
+unchanged - only registration differs, and registration was already per-loader. `ForgeConfigSpec`
+exists and is close enough to NeoForge's that the config seam should bind the same way.
+
+**A scan is only as wide as the jar you point it at.** The first pass over this ran against the
+`forge` artifact alone - 1197 classes - and reported `EventBusSubscriber`, `SubscribeEvent` and
+even `Mod` as ABSENT, which is impossible. `fml` and `eventbus` are separate artifacts. Globbing
+every jar under the ForgeGradle mavenizer cache gives 4929 classes and the real answer. The same
+mistake in a different costume as the import scan above: a confident negative from an instrument
+that was never looking at the whole thing.
+
+### One render seam fits all three
+
+Worth writing down because the opposite was assumed for most of a session. The renderer is the
+biggest client-side file in the mod (679 lines) and the three loaders reach level rendering by
+visibly different routes, so the expectation was two rewrites. They converge instead, because
+MC 1.21.9 rewrote rendering around `LevelRenderState` and all three loaders hand that same vanilla
+object to the mod:
+
+| loader   | LevelRenderState from                    | PoseStack from            |
+|----------|------------------------------------------|---------------------------|
+| NeoForge | `RenderLevelStageEvent.getLevelRenderState()` | `event.getPoseStack()` |
+| Forge    | `FramePassManager.PassDefinition.executes(state)` | a fresh one          |
+| Fabric   | `WorldRenderContext.worldState()`        | `context.matrices()`      |
+
+(Fabric's sources ship under intermediary names; `class_11658` is `LevelRenderState`,
+`class_11659` is `SubmitNodeCollector`, resolved out of Loom's `intermediary-v2.tiny` rather than
+guessed.)
+
+So the seam is `(LevelRenderState, PoseStack)` and nothing else. Everything else the renderer
+needs it already takes from `Minecraft.getInstance()` - the buffer source, the options, the level -
+which names no loader. The body moves to `common/` whole and each loader module keeps a hook of
+about ten lines. Leaving it per-loader would have meant maintaining roughly 1350 duplicated lines
+of vertex maths across Forge and Fabric, and every future rung would have had to port it three
+times.
+
+The PoseStack stays in the seam rather than being replaced by a `Matrix4f` computed in `common/`.
+The body only ever does `pushPose(); translate(-camera); last().pose()`, so a fresh identity matrix
+would be equivalent IF the stack NeoForge hands over is at identity - and that is an assumption
+about NeoForge's internals, not something the mod gets to decide. Keeping the PoseStack in the
+seam means the NeoForge path keeps doing exactly what it did when it was verified, and Forge,
+which has no stack to hand over, passes a new one.
+
+Which Fabric event corresponds to NeoForge's `AfterParticles` is still open: `BEFORE_TRANSLUCENT`
+is the closest by position in the frame, with `BEFORE_DEBUG_RENDER` and `END_MAIN` the
+alternatives. That is a question for the screenshots, not for the class list.
