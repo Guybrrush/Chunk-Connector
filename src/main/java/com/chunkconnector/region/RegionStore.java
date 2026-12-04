@@ -89,6 +89,18 @@ public class RegionStore extends SavedData {
         return id == null ? null : regions.get(id);
     }
 
+    // The same question asked without building a ChunkPos to ask it with. RegionActivator probes a
+    // 5x5 box around every member of every woken region, once per level per tick, and the ChunkPos
+    // that probe would allocate is dead the instant the lookup returns. ChunkPos.asLong is static,
+    // so the caller can key straight into the index.
+    //
+    // Returns the id rather than the region because the caller only wants to know WHICH region, and
+    // resolving that id back to an object is a second map lookup it does not need.
+    @Nullable
+    public UUID regionIdAt(long chunkKey) {
+        return byChunk.get(chunkKey);
+    }
+
     @Nullable
     public ChunkRegion byId(UUID id) {
         return regions.get(id);
