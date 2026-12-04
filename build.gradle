@@ -1,110 +1,14 @@
+// Root project. It builds nothing itself - the loader modules do that. It exists to own the
+// things that belong to the build as a whole rather than to one loader.
 plugins {
-    id 'java-library'
-    id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.143'
-    id 'idea'
+    id 'java'
 }
 
 tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
-version = mod_version
-group = mod_group_id
-
-sourceSets.main.resources {
-    srcDir('src/generated/resources')
-    exclude("src/generated/**/.cache")
-}
-
-base {
-    archivesName = mod_id
-}
-
-// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
-
-neoForge {
-    version = project.neo_version
-
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
-
-    runs {
-        client {
-            client()
-        }
-
-        server {
-            server()
-            programArgument '--nogui'
-        }
-    }
-
-    mods {
-        "${mod_id}" {
-            sourceSet(sourceSets.main)
-        }
-    }
-}
-
-// DELIBERATELY NO MOD DEPENDENCIES.
-//
-// This mod exists because the chunk-coherence problem is not a Create problem - it bites any
-// machine that spans a chunk border and relies on its parts ticking in step. Keeping the
-// dependency list empty is a feature, not an oversight: it works for Create, for vanilla
-// redstone, and for anything else, and it can be installed without dragging a dependency tree
-// along with it.
-//
-// It also uses NO MIXINS, for the same reason. Holding chunks inert is done through vanilla's own
-// chunk ticket levels rather than by intercepting tick loops, which is where performance mods
-// (Lithium and friends) live. Avoiding that territory is what makes this safe to install
-// alongside anything.
-dependencies {
-}
-
-var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
-    var replaceProperties = [
-            minecraft_version      : minecraft_version,
-            minecraft_version_range: minecraft_version_range,
-            neo_version            : neo_version,
-            loader_version_range   : loader_version_range,
-            neo_version_range      : neo_version_range,
-            mod_id                 : mod_id,
-            mod_name               : mod_name,
-            mod_license            : mod_license,
-            mod_version            : mod_version,
-    ]
-    inputs.properties replaceProperties
-    expand replaceProperties
-    from "src/main/templates"
-    into "build/generated/sources/modMetadata"
-}
-sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
-
-publishing {
-    publications {
-        register('mavenJava', MavenPublication) {
-            from components.java
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
-        }
-    }
-}
-
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-}
-
-idea {
-    module {
-        downloadSources = true
-        downloadJavadoc = true
-    }
-}
+// Nothing is compiled here. The root source directories do not exist on purpose: all source
+// lives in common/ (shared, no toolchain of its own) or in a loader module.
+tasks.named('jar') { enabled = false }
+tasks.named('build') { dependsOn subprojects.collect { ":${it.name}:build" } }

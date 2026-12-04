@@ -1,9 +1,33 @@
+// MULTILOADER LAYOUT.
+//
+// One branch per Minecraft version range, building one jar per mod loader that exists for that
+// range. The loader modules do NOT depend on a `common` Gradle project: each one adds
+// ../common/src/main/java as an extra source directory instead.
+//
+// That is deliberate, and it is the only arrangement that works here. Forge builds with its own
+// ForgeGradle (6 on the 1.18 branches, 7 from 1.20 up), Fabric with Loom, NeoForge with
+// ModDevGradle. Those plugins each remap Minecraft their own way and cannot be made to share one
+// compiled artifact, so a `common` project that produced a jar for the others to depend on would
+// have to be remapped three ways. Sharing the SOURCE sidesteps the whole problem: every loader
+// module compiles the same .java files against its own Minecraft, and there is nothing to remap.
+//
+// The cost is that `common` is not independently compilable - it has no toolchain of its own, so a
+// mistake in it surfaces as a failure in whichever loader module compiles first rather than in
+// `common` itself.
 pluginManagement {
     repositories {
         gradlePluginPortal()
+        maven {
+            name = 'NeoForged'
+            url = 'https://maven.neoforged.net/releases'
+        }
     }
 }
 
 plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }
+
+rootProject.name = 'chunk-connector'
+
+include 'neoforge'
