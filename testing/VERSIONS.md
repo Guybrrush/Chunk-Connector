@@ -169,6 +169,16 @@ game-bus render listener and a mod-bus pipeline listener. The argument is still 
 `Payloads` so the line does not drift from the 1.21.1 branch, where deleting it would silently
 drop 1.21 support.
 
+**That inference has a floor, and it is why this branch declares one.** Picking the bus per method
+arrived between NeoForge 21.5.78 and 21.5.79. On 21.5.78 and every final below it, this mod does
+not load at all - `RegisterRenderPipelinesEvent` reaches the common bus and the client dies during
+mod loading with `IllegalArgumentException: IModBusEvent events are not allowed on the common
+NeoForge bus! Use a mod bus instead.` Same Minecraft version, same declared Minecraft range: the
+`minecraft` pin decides which NeoForge *line* can load the jar and says nothing about where in
+that line. Found by binary search over the line's finals, not assumed, and the loading pass is
+green on 21.5.79. Hence `neo_version_range=[21.5.79,)`, which turns a crash during mod loading
+into `Mod chunkconnector requires neoforge 21.5.79 or above`.
+
 ### Why the loop passed a build that could not be played
 
 The recipe was broken for the whole of 1.21.3's first test run and every assertion passed. On
