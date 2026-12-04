@@ -150,6 +150,9 @@ Testing stack: Create 6.0.10, Flywheel 1.0.6, Minecraft 1.21.1, NeoForge 21.1.24
 
 ## Where things live
 
+Paths below are inside `common/src/main/java/com/chunkconnector/` unless noted; see the
+multiloader layout section for what lives in a loader module instead.
+
 | | |
 | --- | --- |
 | `region/RegionActivator` | the state machine and the ticket work — the heart of it |
@@ -158,3 +161,64 @@ Testing stack: Create 6.0.10, Flywheel 1.0.6, Minecraft 1.21.1, NeoForge 21.1.24
 | `debug/ChunkDebugTracker` | reads chunk state from the chunk map, independently of what the mod believes |
 | `admin/AdminService` | server half of the panel; re-checks permission on every action |
 | `client/` | highlight, readout, chunk map, admin screen |
+
+## The multiloader layout
+
+This branch builds one jar per mod loader from one source tree. The directories are:
+
+| | |
+| --- | --- |
+| `common/` | everything that is not loader-specific — no build file, no jar, no toolchain of its own |
+| `neoforge/` | the NeoForge entry point, event wiring, registration, config, payload registration, renderer |
+| `forge/`, `fabric/` | the same for those loaders, where the version has them |
+
+A loader module does not *depend* on `common`; it adds `../common/src/main/java` as an extra source
+directory and compiles those files itself. That is not a style preference. Forge builds with
+ForgeGradle, Fabric with Loom and NeoForge with ModDevGradle, and each remaps Minecraft its own
+way, so a `common` jar for the others to depend on would have to be remapped three different ways.
+Shared *source* has nothing to remap.
+
+The price is that `common` cannot be compiled on its own. A mistake in it surfaces as a failure in
+whichever loader module compiles first, not in `common`.
+
+### The four seams
+
+`common` needs exactly four things from a loader, and each one was shaped so that moving behind it
+changed no call site — which is what let the split be verified rather than merely reviewed.
+
+| | |
+| --- | --- |
+| `ModInfo` | the mod id and the logger, so shared code never reaches into a loader class |
+| `Config` | an accessor per value keeping `get()`, `set()` and `save()`; the loader binds each to its own config system |
+| `Services` | owns the activator and the debug tracker, and holds the region `TicketType` the loader registers |
+| `Net` | `toPlayer` and `toServer`, bound separately |
+
+**`Net` is split by dist on purpose.** On NeoForge the upward send lives on
+`ClientPacketDistributor`, a client-only class. One implementation covering both directions would
+name it, and naming it is enough to kill a dedicated server. So the downward half binds from the
+common entry point and the upward half from the client one. An unbound upward sender on a server is
+correct, not a mistake.
+
+An unbound config value returns its documented default and complains once, rather than throwing —
+a config read happens inside the tick loop and an exception there would take the server down over a
+wiring mistake. The defaults in `Config` must therefore agree with the ones each loader declares;
+two of the five were wrong when first written and were caught by reading the loader's own
+`defineInRange` calls rather than by trusting the guess.
+
+### Which loaders exist at which versions
+
+Measured from Forge's `promotions_slim.json`, Fabric's meta API and NeoForge's Maven metadata:
+
+| Minecraft | NeoForge | Forge | Fabric |
+| --- | --- | --- | --- |
+| 1.18 – 1.20.1 | absent — NeoForge begins at 1.20.2 | yes (majors 38–47) | yes |
+| 1.20.2 – 26.3 | yes | yes (majors 48–66) | yes |
+
+Forge's major version tracks the Minecraft version one-for-one (51 is 1.21, 58 is 1.21.8, 66 is
+26.3), and Forge's own branch list independently matches the version groupings this repo already
+derived. Fabric's loader is version-independent; its per-version dependency is fabric-api, so a
+Fabric floor is a statement about fabric-api, not about the loader.
+
+Toolchains, read out of Forge's own MDK: ForgeGradle 6 on the 1.18 branches, ForgeGradle 7 from
+1.20 up. Architectury Loom and `moddev.legacyforge` both stop at Forge 1.20.1, which is why the
+shared-source arrangement above is the one that works at every rung rather than only the old ones.

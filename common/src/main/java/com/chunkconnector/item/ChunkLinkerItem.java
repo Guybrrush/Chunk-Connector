@@ -16,11 +16,11 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
-import com.chunkconnector.ChunkConnectorEvents;
+import com.chunkconnector.platform.Services;
 import com.chunkconnector.region.RegionEditor;
 
 // The linking wand. Right-click adds a chunk, left-click removes it (handled in
-// ChunkConnectorEvents, since left-click is an attack rather than an item use).
+// the loader module's event class, since left-click is an attack rather than an item use).
 //
 // onItemUseFirst, NOT useOn. Vanilla runs the BLOCK's interaction before the item's, so a normal
 // useOn wand would open the chest or machine GUI you were pointing at instead of linking the
@@ -79,7 +79,7 @@ public class ChunkLinkerItem extends Item {
 
         ChunkPos pos = new ChunkPos(context.getClickedPos());
         RegionEditor.link((ServerLevel) level, (ServerPlayer) player, pos,
-                ChunkConnectorEvents.activator());
+                Services.activator());
         return InteractionResult.SUCCESS;
     }
 }

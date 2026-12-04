@@ -9,7 +9,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.ModInfo;
 
 // Regions, pushed to a client so it can draw them.
 //
@@ -36,7 +36,7 @@ public record RegionSyncPayload(int maxRegionSize, List<Entry> regions) implemen
     }
 
     public static final CustomPacketPayload.Type<RegionSyncPayload> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "regions"));
+            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "regions"));
 
     // Written by hand rather than composed from codecs: the shape is a short list of flat records,
     // and a manual pair reads more clearly than the nested StreamCodec composition would.

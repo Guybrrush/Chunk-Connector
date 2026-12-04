@@ -1,13 +1,13 @@
 package com.chunkconnector;
 
-import com.mojang.logging.LogUtils;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 
-import org.slf4j.Logger;
+import com.chunkconnector.platform.NeoForgePackets;
+
 
 // Chunk Connector: link adjacent chunks into a region that loads and unloads as one unit.
 //
@@ -31,15 +31,17 @@ import org.slf4j.Logger;
 // they were about to load anyway, and releases everything once nobody is around. Away from
 // players it costs nothing, which is what makes it defensible on servers where conventional
 // always-on loaders are not.
-@Mod(ChunkConnector.MODID)
+@Mod(ModInfo.MODID)
 public class ChunkConnector {
-    public static final String MODID = "chunkconnector";
-    public static final Logger LOGGER = LogUtils.getLogger();
 
     public ChunkConnector(IEventBus modEventBus, ModContainer modContainer) {
         Registration.register(modEventBus);
+        // Hand the loader-specific halves to the shared code before anything can use them. Both
+        // are reached from the first server tick, which is long after this.
+        NeoForgePackets.bindCommon();
+        NeoForgeConfig.bind();
         // SERVER config: every value here changes world behaviour rather than presentation, so it
         // belongs to whoever is running the world and is not something a client can disagree about.
-        modContainer.registerConfig(ModConfig.Type.SERVER, Config.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SERVER, NeoForgeConfig.SPEC);
     }
 }

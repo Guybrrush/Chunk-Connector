@@ -16,9 +16,10 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import com.chunkconnector.item.ChunkLinkerItem;
+import com.chunkconnector.platform.Services;
 
 public class Registration {
-    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ChunkConnector.MODID);
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ModInfo.MODID);
 
     // TicketType became a REGISTRY OBJECT at 1.21.5, where it used to be something a mod made for
     // itself with `TicketType.create(name, comparator)`. It is now a record describing what a
@@ -62,7 +63,7 @@ public class Registration {
     //   FLAG_CAN_EXPIRE_IF_UNLOADED only has meaning for a type with a timeout, and NO_TIMEOUT
     //   means this one is removed explicitly or not at all.
     private static final DeferredRegister<TicketType> TICKET_TYPES =
-            DeferredRegister.create(Registries.TICKET_TYPE, ChunkConnector.MODID);
+            DeferredRegister.create(Registries.TICKET_TYPE, ModInfo.MODID);
 
     public static final DeferredHolder<TicketType, TicketType> REGION_TICKET =
             TICKET_TYPES.register("region", () -> new TicketType(
@@ -93,7 +94,7 @@ public class Registration {
     private static final ItemAttributeModifiers REACH = ItemAttributeModifiers.builder()
             .add(Attributes.BLOCK_INTERACTION_RANGE,
                     new AttributeModifier(
-                            ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "chunk_linker_reach"),
+                            ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker_reach"),
                             3.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
                     // Both hands: the outline renderer and the crosshair readout already treat
                     // the item as active in either, so reach should not disagree with them.
@@ -118,6 +119,9 @@ public class Registration {
         ITEMS.register(modEventBus);
         TICKET_TYPES.register(modEventBus);
         modEventBus.addListener(Registration::addCreative);
+        // DeferredHolder is already a Supplier, so the shared code gets the holder itself rather
+        // than a resolved value - it must not be resolved until the registry is frozen.
+        Services.REGION_TICKET.bind(REGION_TICKET);
     }
 
     private static void addCreative(BuildCreativeModeTabContentsEvent event) {

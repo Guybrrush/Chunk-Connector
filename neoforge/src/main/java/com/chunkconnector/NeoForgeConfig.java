@@ -4,46 +4,19 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 
 // Server-side config. Everything here affects world behaviour rather than presentation, so it
 // belongs to the server and is not something a client can disagree about.
-public class Config {
+public class NeoForgeConfig {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
-    // Who may create and remove regions.
-    //
-    // Note the deliberately missing combination: "players may create, only operators may remove".
-    // That state is unreachable on purpose - it leaves players able to make mistakes they cannot
-    // undo, which fills the world with junk regions and turns every cleanup into an admin ticket.
-    // Either players manage their own regions or the whole feature is operator-managed.
-    public enum AccessMode {
-        // Anyone may create, and anyone may remove anyone's.
-        EVERYONE("anyone creates, anyone removes"),
-        // Anyone may create; only the owner (or an operator) may remove. The sensible default.
-        OWNER("anyone creates, only the owner or an operator removes"),
-        // Operators only, for both. For curated servers that want regions around their own public
-        // builds without players making their own.
-        OPS_ONLY("operators only, for both");
 
-        private final String summary;
-
-        AccessMode(String summary) {
-            this.summary = summary;
-        }
-
-        // Used for both the config file comment and what /ckc access prints, so the explanation a
-        // server owner reads in the file is the one the command gives them.
-        public String summary() {
-            return summary;
-        }
-    }
-
-    public static final ModConfigSpec.EnumValue<AccessMode> ACCESS_MODE = BUILDER
+    public static final ModConfigSpec.EnumValue<Config.AccessMode> ACCESS_MODE = BUILDER
             .comment("Who may create and remove linked regions.",
-                    "EVERYONE  - " + AccessMode.EVERYONE.summary(),
-                    "OWNER     - " + AccessMode.OWNER.summary(),
-                    "OPS_ONLY  - " + AccessMode.OPS_ONLY.summary())
+                    "EVERYONE  - " + Config.AccessMode.EVERYONE.summary(),
+                    "OWNER     - " + Config.AccessMode.OWNER.summary(),
+                    "OPS_ONLY  - " + Config.AccessMode.OPS_ONLY.summary())
             // No worldRestart()/gameRestart(), which leaves the spec at RestartType.NONE - that is
             // what lets /ckc access update the cached value immediately rather than writing a file
             // nothing re-reads until the world is reloaded.
-            .defineEnum("accessMode", AccessMode.OWNER);
+            .defineEnum("accessMode", Config.AccessMode.OWNER);
 
     // The master switch, for taking the mod out of the picture without taking the regions with it.
     //
@@ -117,4 +90,17 @@ public class Config {
             .defineInRange("preloadMarginChunks", 4, 1, 32);
 
     public static final ModConfigSpec SPEC = BUILDER.build();
+
+    // Hand these values to the shared code, which knows nothing about ModConfigSpec.
+    //
+    // Bound rather than copied: /ckc access and /ckc enable change the live value, and a snapshot
+    // taken at startup would leave the region code acting on the old one until a restart.
+    public static void bind() {
+        Config.ACCESS_MODE.bind(ACCESS_MODE::get, ACCESS_MODE::set, ACCESS_MODE::save);
+        Config.REGIONS_ENABLED.bind(REGIONS_ENABLED::get, REGIONS_ENABLED::set, REGIONS_ENABLED::save);
+        Config.MAX_REGION_SIZE.bind(MAX_REGION_SIZE::get, MAX_REGION_SIZE::set, MAX_REGION_SIZE::save);
+        Config.MAX_CHUNKS_PER_PLAYER.bind(
+                MAX_CHUNKS_PER_PLAYER::get, MAX_CHUNKS_PER_PLAYER::set, MAX_CHUNKS_PER_PLAYER::save);
+        Config.PRELOAD_MARGIN.bind(PRELOAD_MARGIN::get, PRELOAD_MARGIN::set, PRELOAD_MARGIN::save);
+    }
 }

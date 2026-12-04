@@ -8,7 +8,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.ModInfo;
 import com.chunkconnector.admin.AdminService;
 
 // Every payload this mod sends, registered in one place.
@@ -35,7 +35,7 @@ import com.chunkconnector.admin.AdminService;
 // 1.21.1 branch that it was worried about is now unavoidable rather than a choice. Deleting the
 // argument on THIS branch is safe for the same reason it was unsafe there: nothing this branch
 // supports routes it by the old rule.
-@EventBusSubscriber(modid = ChunkConnector.MODID)
+@EventBusSubscriber(modid = ModInfo.MODID)
 public final class Payloads {
 
     public static Consumer<RegionSyncPayload> onRegionSync = payload -> {

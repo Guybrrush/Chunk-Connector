@@ -8,7 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.ModInfo;
 
 // What the admin panel asks the server to do.
 //
@@ -29,7 +29,7 @@ public record AdminActionPayload(Action action, UUID regionId) implements Custom
     }
 
     public static final CustomPacketPayload.Type<AdminActionPayload> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "admin_action"));
+            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "admin_action"));
 
     public static final StreamCodec<FriendlyByteBuf, AdminActionPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {

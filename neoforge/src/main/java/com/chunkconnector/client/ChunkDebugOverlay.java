@@ -10,6 +10,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
+import com.chunkconnector.ModInfo;
 import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.network.ChunkDebugPayload;
 
@@ -20,7 +21,7 @@ import com.chunkconnector.network.ChunkDebugPayload;
 // mark says what the chunk IS DOING, read off its ticket level by the server. Keeping them separate
 // is the point: "linked" and "ticking" coming apart is the entire class of bug this mod deals with,
 // and a single combined colour per cell would hide exactly the disagreement worth seeing.
-@EventBusSubscriber(modid = ChunkConnector.MODID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
 public final class ChunkDebugOverlay {
 
     // CELL SIZES ARE ALWAYS ODD. One pixel of each cell is the grid line, so the drawable fill is

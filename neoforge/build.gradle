@@ -8,6 +8,15 @@ plugins {
 version = mod_version
 group = mod_group_id
 
+
+// THE SHARED SOURCE IS INCLUDED, NOT DEPENDED ON.
+//
+// common/ has no build of its own and produces no jar. Each loader module compiles the same .java
+// files against its own Minecraft, which is the only way three toolchains that each remap
+// Minecraft differently can share code. See settings.gradle for the full reasoning.
+sourceSets.main.java.srcDir '../common/src/main/java'
+sourceSets.main.resources.srcDir '../common/src/main/resources'
+
 sourceSets.main.resources {
     srcDir('src/generated/resources')
     exclude("src/generated/**/.cache")

@@ -9,7 +9,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.ModInfo;
 
 // Every region on the server, for the admin panel.
 //
@@ -30,7 +30,7 @@ public record AdminDataPayload(boolean open, List<Entry> regions) implements Cus
     }
 
     public static final CustomPacketPayload.Type<AdminDataPayload> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "admin_data"));
+            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "admin_data"));
 
     public static final StreamCodec<FriendlyByteBuf, AdminDataPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {

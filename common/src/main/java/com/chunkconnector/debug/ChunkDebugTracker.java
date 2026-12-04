@@ -11,8 +11,8 @@ import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
-import net.neoforged.neoforge.network.PacketDistributor;
 
+import com.chunkconnector.platform.Net;
 import com.chunkconnector.network.ChunkDebugPayload;
 
 // Feeds the debug overlay. Off for everyone until asked for, and then only for whoever asked.
@@ -46,7 +46,7 @@ public class ChunkDebugTracker {
             }
             // Told to stop, not just left unfed. Without this the client keeps drawing the last
             // grid it was sent and the overlay never goes away.
-            PacketDistributor.sendToPlayer(player, ChunkDebugPayload.off());
+            Net.toPlayer(player, ChunkDebugPayload.off());
             return true;
         }
         Integer previous = watching.put(player.getUUID(), radius);
@@ -87,7 +87,7 @@ public class ChunkDebugTracker {
             }
         }
 
-        PacketDistributor.sendToPlayer(player, new ChunkDebugPayload(true, centre.x, centre.z, radius, states));
+        Net.toPlayer(player, new ChunkDebugPayload(true, centre.x, centre.z, radius, states));
     }
 
     // The same reading the overlay is drawn from, for callers that want it as a value rather than

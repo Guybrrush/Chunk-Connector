@@ -27,6 +27,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import org.joml.Matrix4f;
 
+import com.chunkconnector.ModInfo;
 import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.item.ChunkLinkerItem;
 
@@ -39,7 +40,7 @@ import com.chunkconnector.item.ChunkLinkerItem;
 //
 // Shown only while the Chunk Linker is held. Regions are a build-time concern, and a permanent
 // overlay across a base would be unusable.
-@EventBusSubscriber(modid = ChunkConnector.MODID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
 public final class RegionHighlightRenderer {
 
     // Horizontal steps per chunk side: one per block, because the ground glow has to follow the
@@ -174,7 +175,7 @@ public final class RegionHighlightRenderer {
     private static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
             .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
             .withLocation(ResourceLocation.fromNamespaceAndPath(
-                    ChunkConnector.MODID, "pipeline/region_surface"))
+                    ModInfo.MODID, "pipeline/region_surface"))
             .withCull(false)
             .withDepthWrite(false)
             .build();
@@ -189,7 +190,7 @@ public final class RegionHighlightRenderer {
     }
 
     private static final RenderType REGION_SURFACE = RenderType.create(
-            ChunkConnector.MODID + "_region_surface",
+            ModInfo.MODID + "_region_surface",
             1536,
             false,
             true,

@@ -11,6 +11,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
+import com.chunkconnector.ModInfo;
 import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.item.ChunkLinkerItem;
 
@@ -24,7 +25,7 @@ import com.chunkconnector.item.ChunkLinkerItem;
 // Entirely client-side. The client already holds every region in its dimension for the highlight,
 // so asking the server what you are pointing at would be a round trip for something already in
 // hand - and would lag a frame or two behind the outline drawn around it.
-@EventBusSubscriber(modid = ChunkConnector.MODID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
 public final class RegionReadout {
 
     // Clear of the crosshair, which is 15 pixels tall and centred.

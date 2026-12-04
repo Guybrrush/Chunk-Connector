@@ -14,9 +14,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.neoforged.neoforge.network.PacketDistributor;
 
-import com.chunkconnector.ChunkConnectorEvents;
+import com.chunkconnector.platform.Services;
+import com.chunkconnector.platform.Net;
 import com.chunkconnector.network.AdminActionPayload;
 import com.chunkconnector.network.AdminDataPayload;
 import com.chunkconnector.network.RegionSync;
@@ -45,7 +45,7 @@ public final class AdminService {
     // where the SERVER decides the panel should go away: the viewer no longer has permission, and a
     // teleport that moves them out from under it.
     static void close(ServerPlayer player) {
-        PacketDistributor.sendToPlayer(player, new AdminDataPayload(false, List.of()));
+        Net.toPlayer(player, new AdminDataPayload(false, List.of()));
     }
 
     public static void handle(ServerPlayer player, AdminActionPayload payload) {
@@ -104,7 +104,7 @@ public final class AdminService {
 
         // forget() before the store removal, so the tickets are released while the region still
         // knows which chunks it held. Removing it first would strand them until a restart.
-        ChunkConnectorEvents.activator().forget(level, region);
+        Services.activator().forget(level, region);
         RegionStore.get(level).removeRegion(region);
         RegionSync.sendToAll(level);
 
@@ -115,7 +115,7 @@ public final class AdminService {
     }
 
     private static void send(ServerPlayer player, boolean open) {
-        PacketDistributor.sendToPlayer(player, new AdminDataPayload(open, gather(player.level().getServer())));
+        Net.toPlayer(player, new AdminDataPayload(open, gather(player.level().getServer())));
     }
 
     private static List<AdminDataPayload.Entry> gather(MinecraftServer server) {
@@ -131,7 +131,7 @@ public final class AdminService {
                         region.size(),
                         anchor.x,
                         anchor.z,
-                        ChunkConnectorEvents.activator().stateName(level, region)));
+                        Services.activator().stateName(level, region)));
             }
         }
         return entries;

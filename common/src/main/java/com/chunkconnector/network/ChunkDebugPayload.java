@@ -5,7 +5,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.ModInfo;
 
 // A square of chunk load states around a player, for the debug overlay.
 //
@@ -39,7 +39,7 @@ public record ChunkDebugPayload(boolean shown, int centreX, int centreZ, int rad
     public static final byte ENTITY_TICKING = 3;
 
     public static final CustomPacketPayload.Type<ChunkDebugPayload> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChunkConnector.MODID, "chunk_debug"));
+            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_debug"));
 
     public static final StreamCodec<FriendlyByteBuf, ChunkDebugPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {

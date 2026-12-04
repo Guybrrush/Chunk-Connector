@@ -17,9 +17,9 @@ import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
-import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.platform.Services;
+import com.chunkconnector.ModInfo;
 import com.chunkconnector.Config;
-import com.chunkconnector.Registration;
 
 // Brings regions up and puts them back down, and is where this mod earns its existence.
 //
@@ -226,7 +226,7 @@ public class RegionActivator {
                         // indistinguishable from not being loaded at all: no machine runs, and
                         // nothing complains.
                         held.warned = true;
-                        ChunkConnector.LOGGER.warn(
+                        ModInfo.LOGGER.warn(
                                 "Region {} in {} has waited {} ticks to start: {} of {} chunks never arrived."
                                         + " Its chunks are loaded but ticking nothing.",
                                 region.id(), level.dimension().location(), held.ticks,
@@ -308,7 +308,7 @@ public class RegionActivator {
     // machine records WARMING and ACTIVE separately rather than inferring the radius.
     private void applyTickets(ServerLevel level, ChunkRegion region, int radius, boolean add) {
         ServerChunkCache source = level.getChunkSource();
-        TicketType ticket = Registration.REGION_TICKET.get();
+        TicketType ticket = Services.REGION_TICKET.get();
         for (ChunkPos pos : region.chunks()) {
             if (add) {
                 source.addTicketWithRadius(ticket, pos, radius);

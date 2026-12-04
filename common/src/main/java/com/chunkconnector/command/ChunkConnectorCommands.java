@@ -15,7 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 
-import com.chunkconnector.ChunkConnectorEvents;
+import com.chunkconnector.platform.Services;
 import com.chunkconnector.Config;
 import com.chunkconnector.admin.AdminService;
 import com.chunkconnector.debug.ChunkDebugTracker;
@@ -69,7 +69,7 @@ public final class ChunkConnectorCommands {
     private static int inspect(CommandSourceStack source, int radius) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         ServerLevel level = player.level();
-        ChunkDebugTracker tracker = ChunkConnectorEvents.debugTracker();
+        ChunkDebugTracker tracker = Services.debugTracker();
         ChunkPos centre = player.chunkPosition();
 
         send(source, "inspect centre=" + centre.x + "," + centre.z
@@ -221,7 +221,7 @@ public final class ChunkConnectorCommands {
             return 0;
         }
 
-        boolean changed = ChunkConnectorEvents.debugTracker().setWatching(player, enabled, radius);
+        boolean changed = Services.debugTracker().setWatching(player, enabled, radius);
         if (!enabled) {
             source.sendSuccess(() -> Component.literal(
                     changed ? "Chunk map off" : "Chunk map was already off."), false);

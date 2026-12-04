@@ -6,12 +6,8 @@ import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
-import com.chunkconnector.ChunkConnector;
+import com.chunkconnector.platform.Net;
 import com.chunkconnector.Config;
 import com.chunkconnector.region.ChunkRegion;
 import com.chunkconnector.region.RegionEditor;
@@ -19,7 +15,6 @@ import com.chunkconnector.region.RegionStore;
 
 // Publishing regions to the clients that draw them. Registration of the payload itself lives in
 // Payloads, with the rest of them.
-@EventBusSubscriber(modid = ChunkConnector.MODID)
 public class RegionSync {
 
     public static void sendTo(ServerPlayer player) {
@@ -39,7 +34,7 @@ public class RegionSync {
                     region.owner().equals(player.getUUID()),
                     packed));
         }
-        PacketDistributor.sendToPlayer(player, new RegionSyncPayload(Config.MAX_REGION_SIZE.get(), entries));
+        Net.toPlayer(player, new RegionSyncPayload(Config.MAX_REGION_SIZE.get(), entries));
     }
 
     // After an edit, everyone in that dimension needs the new picture - not just the editor.
@@ -47,29 +42,6 @@ public class RegionSync {
     // splitting is allowed rather than refused is that the colours make it self-evident.
     public static void sendToAll(ServerLevel level) {
         for (ServerPlayer player : level.players()) {
-            sendTo(player);
-        }
-    }
-
-    @SubscribeEvent
-    public static void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            sendTo(player);
-        }
-    }
-
-    // Regions are per-dimension, so a player arriving in a new one holds a cache describing
-    // somewhere else entirely until this replaces it.
-    @SubscribeEvent
-    public static void onChangeDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            sendTo(player);
-        }
-    }
-
-    @SubscribeEvent
-    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
             sendTo(player);
         }
     }

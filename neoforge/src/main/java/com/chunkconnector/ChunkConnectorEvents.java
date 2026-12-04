@@ -12,26 +12,13 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import com.chunkconnector.command.ChunkConnectorCommands;
-import com.chunkconnector.debug.ChunkDebugTracker;
 import com.chunkconnector.item.ChunkLinkerItem;
-import com.chunkconnector.region.RegionActivator;
+import com.chunkconnector.network.RegionSync;
+import com.chunkconnector.platform.Services;
 import com.chunkconnector.region.RegionEditor;
 
-@EventBusSubscriber(modid = ChunkConnector.MODID)
+@EventBusSubscriber(modid = ModInfo.MODID)
 public class ChunkConnectorEvents {
-
-    // One activator serves every dimension, keeping its state split by level internally.
-    private static final RegionActivator ACTIVATOR = new RegionActivator();
-
-    private static final ChunkDebugTracker DEBUG = new ChunkDebugTracker();
-
-    public static RegionActivator activator() {
-        return ACTIVATOR;
-    }
-
-    public static ChunkDebugTracker debugTracker() {
-        return DEBUG;
-    }
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
@@ -45,10 +32,10 @@ public class ChunkConnectorEvents {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         for (ServerLevel level : event.getServer().getAllLevels()) {
-            ACTIVATOR.tick(level);
+            Services.activator().tick(level);
             // After the activator, so the overlay shows the state the activator has just settled on
             // rather than the one it is about to leave.
-            DEBUG.tick(level);
+            Services.debugTracker().tick(level);
         }
     }
 
@@ -56,7 +43,7 @@ public class ChunkConnectorEvents {
     // behind for whoever next joins with their UUID recycled by a profile change.
     @SubscribeEvent
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        DEBUG.forget(event.getEntity().getUUID());
+        Services.debugTracker().forget(event.getEntity().getUUID());
     }
 
     // Left-click is an attack, so it never reaches the item's use path. Cancelling also stops the
@@ -71,7 +58,7 @@ public class ChunkConnectorEvents {
             return;
         }
         RegionEditor.unlink((ServerLevel) event.getLevel(), player,
-                new ChunkPos(event.getPos()), ACTIVATOR);
+                new ChunkPos(event.getPos()), Services.activator());
     }
 
     // Tickets are runtime state, never saved. Releasing them on shutdown means a reload starts
@@ -80,7 +67,33 @@ public class ChunkConnectorEvents {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         for (ServerLevel level : event.getServer().getAllLevels()) {
-            ACTIVATOR.releaseAll(level);
+            Services.activator().releaseAll(level);
+        }
+    }
+
+    // A joining player holds no regions yet, and regions are per-dimension, so an arriving or
+    // respawning player is holding a picture of somewhere else entirely until this replaces it.
+    //
+    // These three used to sit on RegionSync itself. The sending is shared code now, but subscribing
+    // to a player event is not - so the handlers moved here and RegionSync kept only the sending.
+    @SubscribeEvent
+    public static void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            RegionSync.sendTo(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onChangeDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            RegionSync.sendTo(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            RegionSync.sendTo(player);
         }
     }
 }
