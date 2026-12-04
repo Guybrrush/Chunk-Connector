@@ -4,14 +4,8 @@ package com.chunkconnector.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
 import com.chunkconnector.ModInfo;
-import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.network.ChunkDebugPayload;
 
 // A chunk map in the corner of the screen, showing what is loaded and what is ticking.
@@ -21,7 +15,6 @@ import com.chunkconnector.network.ChunkDebugPayload;
 // mark says what the chunk IS DOING, read off its ticket level by the server. Keeping them separate
 // is the point: "linked" and "ticking" coming apart is the entire class of bug this mod deals with,
 // and a single combined colour per cell would hide exactly the disagreement worth seeing.
-@EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
 public final class ChunkDebugOverlay {
 
     // CELL SIZES ARE ALWAYS ODD. One pixel of each cell is the grid line, so the drawable fill is
@@ -86,8 +79,10 @@ public final class ChunkDebugOverlay {
     private static final int MARK_BLOCK_TICKING = 0xFFE09000;
     private static final int MARK_ENTITY_TICKING = 0xFF18A347;
 
-    @SubscribeEvent
-    public static void onRenderGui(RenderGuiEvent.Post event) {
+    // The GUI seam: a GuiGraphics is all this needs, and every loader can supply one - NeoForge
+    // from RenderGuiEvent.Post, Forge from a layer added through AddGuiOverlayLayersEvent, and
+    // Fabric from HudElementRegistry. Nothing below this line names a loader.
+    public static void renderGui(GuiGraphics graphics) {
         ChunkDebugPayload grid = ClientChunkDebug.latest();
         if (grid == null) {
             return;
@@ -97,7 +92,6 @@ public final class ChunkDebugOverlay {
             return;
         }
 
-        GuiGraphics graphics = event.getGuiGraphics();
         int span = grid.span();
         int available = (int) (Math.min(graphics.guiWidth(), graphics.guiHeight()) * MAX_SCREEN_FRACTION);
         // Rounded DOWN to odd, which is what keeps the dot centred - see MAX_CELL. Down rather than
@@ -138,8 +132,7 @@ public final class ChunkDebugOverlay {
                 fill);
     }
 
-    @SubscribeEvent
-    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLoggingOut() {
         ClientChunkDebug.clear();
     }
 

@@ -6,13 +6,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
 import com.chunkconnector.ModInfo;
-import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.item.ChunkLinkerItem;
 
 // Point at a linked chunk while holding the Linker and it says how big that region is and whose.
@@ -25,14 +20,13 @@ import com.chunkconnector.item.ChunkLinkerItem;
 // Entirely client-side. The client already holds every region in its dimension for the highlight,
 // so asking the server what you are pointing at would be a round trip for something already in
 // hand - and would lag a frame or two behind the outline drawn around it.
-@EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
 public final class RegionReadout {
 
     // Clear of the crosshair, which is 15 pixels tall and centred.
     private static final int BELOW_CROSSHAIR = 12;
 
-    @SubscribeEvent
-    public static void onRenderGui(RenderGuiEvent.Post event) {
+    // The GUI seam - see ChunkDebugOverlay.renderGui. A GuiGraphics is the whole dependency.
+    public static void renderGui(GuiGraphics graphics) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null || minecraft.level == null) {
@@ -60,7 +54,6 @@ public final class RegionReadout {
         String text = region.chunks().size() + "/" + ClientRegionCache.maxRegionSize()
                 + " — " + region.ownerName();
 
-        GuiGraphics graphics = event.getGuiGraphics();
         // Tinted to match the outline drawn around the same region, so the number and the fence it
         // describes are visibly the same thing. Shadowed, since it sits over open world.
         graphics.drawCenteredString(minecraft.font, text,

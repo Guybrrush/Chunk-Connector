@@ -5,21 +5,23 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import com.chunkconnector.ModInfo;
 
 /**
- * Binds NeoForge's client events to the loader-neutral renderer in common/.
+ * Every client-side NeoForge event this mod listens to, and nothing else.
  *
- * <p>Everything here is wiring. The drawing itself, and all 600-odd lines of vertex maths behind
- * it, lives in {@link RegionHighlightRenderer} because MC 1.21.9 made {@code LevelRenderState} the
- * object every loader hands over, so there is nothing loader-specific left in the body.
+ * <p>All three things drawn - the region curtain, the chunk map and the crosshair readout - live in
+ * common/ now, because MC 1.21.9 settled on {@code LevelRenderState} for level rendering and
+ * {@code GuiGraphics} was always the whole of what a HUD element needs. Both are vanilla, so the
+ * bodies have nothing loader-specific left in them and this class is pure wiring.
  */
 @EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
-public final class NeoForgeRenderHooks {
+public final class NeoForgeClientHooks {
 
-    private NeoForgeRenderHooks() {
+    private NeoForgeClientHooks() {
     }
 
     // Pipelines are handed to the client's pipeline compiler before anything draws with them.
@@ -44,8 +46,20 @@ public final class NeoForgeRenderHooks {
         RegionHighlightRenderer.renderLevel(event.getLevelRenderState(), event.getPoseStack());
     }
 
+    // Both HUD elements come off the same event, in the order they were previously registered in:
+    // the chunk map sits in a corner and the readout under the crosshair, so they never overlap and
+    // the order between them does not matter.
+    @SubscribeEvent
+    public static void onRenderGui(RenderGuiEvent.Post event) {
+        ChunkDebugOverlay.renderGui(event.getGuiGraphics());
+        RegionReadout.renderGui(event.getGuiGraphics());
+    }
+
+    // One handler for what used to be two, in different classes. Each still clears its own cache;
+    // this only removes the duplicate subscription.
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         RegionHighlightRenderer.onLoggingOut();
+        ChunkDebugOverlay.onLoggingOut();
     }
 }
