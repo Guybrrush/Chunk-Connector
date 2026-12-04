@@ -1128,19 +1128,91 @@ that way the first time and passed for the wrong reason until the screenshot was
 
 ## What is still not covered
 
-**One NeoForge build per line, and the jar accepts them all.** Every branch pins
-`minecraft_version_range` tightly, but the `neoforge` dependency is `[1,)` - unbounded. So the
-loader will accept this jar on *any* NeoForge build targeting the right Minecraft version, and
-exactly one of them was ever run: the newest of the line. For 26.3 that is 1 of 41 finals; on the
-1.21.1 branch it is 1 of 263. NeoForge's API is not frozen within a Minecraft line, so the
-untested direction is **downward** - a mod compiled against the newest build can call something an
-older build of the same line does not have, and the result is a `NoSuchMethodError` the version
-range will not prevent.
+**Two NeoForge builds per line, and everything below the floor is now refused.** Every branch
+pins `minecraft_version_range` tightly, and until this rung the `neoforge` dependency was `[1,)` -
+unbounded. The Minecraft pin decides which NeoForge *line* can load the jar; it says nothing about
+where in that line. NeoForge's API is not frozen within a line, so the untested direction was
+**downward**: a jar compiled against the newest build can call something an older build of the
+same line does not have, and the result is a `NoSuchMethodError` the version range did not
+prevent.
 
-For 26.3 the one API this rung newly depends on was checked across the line rather than assumed:
+That gap is now closed by measurement rather than by guessing. `Version-Runner/floor-probe.sh`
+builds each branch's jar, launches the **oldest final build of its line**, and runs the loading
+pass there; the floor is that build when the pass is green. Flooring instead at the build each
+branch was developed against would have been honest but harsh - on the 1.21.1 line that is 247 of
+263 finals locked out for no reason.
+
+Eight of the nine lines accept their oldest final. **1.21.5 does not**, and it is the single
+clearest vindication of the exercise: 21.5.78 and every final below it reject the jar outright,
+because `@EventBusSubscriber` here names no bus and relies on NeoForge inferring one from the
+event type - inference that arrived between 21.5.78 and 21.5.79. Same Minecraft version, same
+declared range, and nothing in `[1,)` to stop it. `bisect-floor.sh` found 21.5.79 by binary
+search, and the loading pass is green there.
+
+So what each branch now proves is two builds of its line, the oldest and the newest, and what it
+refuses is everything below the first - with a message an operator can act on:
+
+```
+Mod chunkconnector requires neoforge 21.5.79 or above
+```
+
+| Branch | Minecraft | Floor | Finals in range | How the floor was found |
+|---|---|---|---|---|
+| `1.21.1-neoforge` | 1.21, 1.21.1 | 21.0.143 | 21.0.x + 21.1.x | oldest final of the lower line |
+| `1.21.3-neoforge` | 1.21.3, 1.21.4 | 21.3.56 | 21.3.x + 21.4.x | oldest final of the lower line |
+| `1.21.5-neoforge` | 1.21.5 | 21.5.79 | 21.5.79-21.5.101 | **bisected** - 21.5.78 and below reject |
+| `1.21.8-neoforge` | 1.21.8 | 21.8.9 | 21.8.x | oldest final of the line |
+| `1.21.10-neoforge` | 1.21.10 | 21.10.63 | 21.10.x | oldest final of the line |
+| `1.21.11-neoforge` | 1.21.11 | 21.11.42 | 21.11.x | oldest final of the line |
+| `26.1-neoforge` | 26.1.2 | 26.1.2.71 | 26.1.2.x | oldest final of the line |
+| `26.2-neoforge` | 26.2 | 26.2.0.57 | 26.2.0.x | oldest final of the line |
+| `26.3-neoforge` | 26.3 | 26.3.0.76 | all 41 finals | oldest final of the line |
+
+The two branches that span two Minecraft versions floor at the oldest build of the **lower** line,
+since that is the older of the two sets of builds they must accept.
+
+**The middle of each line is still untested**, and a floor does nothing about that. For 26.3 the
+one API this rung newly depends on was checked across the line rather than assumed:
 `RegisterRenderPipelinesEvent` has the same three methods, `registerOitPipelineSet` included, in
-26.3.0.76 and 26.3.0.119. That is one API on one branch. The general gap stands, and the honest
-fix is a floor on the `neoforge` range rather than more testing.
+26.3.0.76 and 26.3.0.119. That is one API on one branch.
+
+**The floor had a trap in it, and the test came back the colour I was hoping for.** `gradle.properties`
+had one property, `loader_version_range`, and the template used it **twice**: once for the
+`neoforge` dependency and once for `loaderVersion` - which is not a NeoForge range at all, but the
+range for the **javafml language loader**. javafml versions independently: 4.0.21, 5.0.6, 7.0.10,
+7.0.13 and 9.0.16 across the lines this mod supports. At the MDK's `[1,)` both fields are
+vacuously true, which is exactly why sharing one property never mattered and why nothing ever
+caught it.
+
+Putting a NeoForge range there matches no javafml version in existence, so the jar was refused on
+**every** build of **every** line:
+
+```
+Language loader javafml version 7.0.10 is incompatible with [21.5.79,)
+required by Mod File: chunkconnector-0.1.0.jar
+```
+
+A rejection at load, in the negative test, on the build that was *supposed* to be rejected. Nine
+branches were broken and the result looked like success. What caught it was reading the refusal
+instead of counting it. The floor now lives in its own `neo_version_range`, used only by the
+`neoforge` dependency; `loaderVersion` stays at `[1,)`, the value every branch has passed its
+tests with. Both directions are verified on both template variants: 21.5.78 refused for the right
+reason, 21.5.79 green, 26.3.0.119 green.
+
+**That is the tenth instance of this project's recurring fault, and the floor work produced the
+ninth as well** - in the tool built to close the gap. `floor-probe.sh` shipped without stopping
+the previous iteration's client: `./stop-clients.ps1` run from bash is parsed as a shell script
+and dies on `param(`, silently, under a redirect. So nine clients accumulated, the **first** one
+kept port 25800 and answered every query, and four branches were reported OK having never been
+measured at all. It was caught because a stale "requires minecraft X" message named the *next*
+branch's jar.
+
+Both tools now refuse to measure the wrong thing rather than measure it quietly: they stop clients
+through `powershell.exe -File`, read the Minecraft range back out of the **installed** jar and
+compare it with what the branch declares, refuse to launch if anything already holds 25800, and
+ask the client that answers which NeoForge build it is before trusting a word it says. Nine
+instances in the harness and the tools, one in the test scripts, and every one of them an
+assertion that was easier to satisfy than the thing it was named after.
 
 **And the passes had the same bug this rung.** `loading-pass.ps1` and `admin-pass.ps1` reset the
 mod's config between runs by deleting it by exact name - and the name was
