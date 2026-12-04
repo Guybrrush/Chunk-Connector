@@ -69,7 +69,17 @@ function Chunk-Centre { param([int] $Cx, [int] $Cz) @{ X = $Cx * 16 + 8.5; Z = $
 
 # GroundY defaults to the superflat floor the assertions run on. The terrain world passes its own,
 # since "26 blocks above the ground" means nothing without knowing where the ground is.
+# Standing in the middle of a chunk looking straight down, which is where Link-Chunk leaves the
+# player. Used by the readout scenario: from here the curtain is at the chunk's edges and nearly
+# edge-on, so it contributes almost no pixels and a frame difference is the HUD and nothing else.
+function Park-Down {
+    param([double] $CentreX, [double] $CentreZ, [double] $GroundY = $Ground)
+    Send-Verb ("tp {0} {1} {2} 0 80" -f $CentreX, $GroundY, $CentreZ) -Quiet | Out-Null
+    Send-Verb 'wait 10' -Quiet | Out-Null
+}
+
 function Park-Fixed {
+
     param([double] $CentreX, [double] $CentreZ, [double] $GroundY = $Ground)
     Send-Verb ("tp {0} {1} {2} 180 {3}" -f $CentreX, ($GroundY + $FixedHeight), ($CentreZ + $FixedBack), $FixedPitch) -Quiet | Out-Null
 }
@@ -196,6 +206,58 @@ Scenario -Name 'map' -Title '5. The chunk map' `
     -CentreX $c0.X -CentreZ ($c0.Z + 16) -Change { Send-Verb 'cmd ckc map on 4' -Quiet | Out-Null } `
     -MinFraction 0.002
 Send-Verb 'cmd ckc map off' | Out-Null
+
+# 6. THE CROSSHAIR READOUT, which until now nothing photographed.
+#
+# It only draws when the crosshair's block hit lands inside a linked chunk while the Linker is
+# held, and every frame above is either the overhead fixed camera or an eye-level shot of a region
+# the player is not pointing AT. So the readout could have broken, or been ported to another
+# loader, with no frame in the suite disagreeing.
+#
+# Standing in the middle of the chunk looking straight down is what makes this a clean assertion
+# rather than a vague one. Linking also raises the curtain, so a whole-frame "something changed"
+# would pass on the curtain alone and prove nothing about the readout. From the centre looking
+# down the curtain is at the chunk's edges and nearly edge-on, so it contributes no pixels: the
+# only difference between the two frames is the text itself. Measured, not assumed - 736 pixels of
+# 307440, in a box 118 wide and 16 tall.
+#
+# So the assertion is on WHERE the change is, not just that there was one: a short strip, centred
+# on the crosshair, just below it. A curtain appearing, or the whole frame shifting, fails it.
+$readoutChunk = Chunk-Centre 6 6
+Park-Down $readoutChunk.X $readoutChunk.Z
+$roBefore = Capture 'readout-before'
+Link-Chunk 6 6
+Park-Down $readoutChunk.X $readoutChunk.Z
+$roAfter = Capture 'readout'
+
+$ro = Compare-Frames -Before $roBefore -After $roAfter
+$roPct = [math]::Round($ro.Fraction * 100, 3)
+$roOk = $false
+$roWhy = 'nothing changed at all'
+if ($ro.Box) {
+    $centreX = ($ro.Box.MinX + $ro.Box.MaxX) / 2.0
+    $width = $ro.Box.MaxX - $ro.Box.MinX
+    $height = $ro.Box.MaxY - $ro.Box.MinY
+    # The readout is centred text drawn BELOW_CROSSHAIR under the middle of the screen. Generous
+    # bounds, because the point is to tell a line of text from a curtain, not to pin the font.
+    $centred = [math]::Abs($centreX - 427.0) -lt 60
+    $belowCrosshair = $ro.Box.MinY -gt 240 -and $ro.Box.MinY -lt 320
+    $textShaped = $width -gt 20 -and $width -lt 500 -and $height -lt 40
+    $roOk = $centred -and $belowCrosshair -and $textShaped
+    $roWhy = "changed box x$($ro.Box.MinX)..$($ro.Box.MaxX) y$($ro.Box.MinY)..$($ro.Box.MaxY) ($roPct% of frame)"
+}
+Check 'the readout appears under the crosshair, and only there' $roOk $roWhy | Out-Null
+
+$script:Rows += @{
+    Title = '6. The crosshair readout'
+    Note = 'Standing on an unlinked chunk, then on the same chunk linked. The only thing that changes is the line of text under the crosshair: size, owner, and the region''s own colour.'
+    Passed = $roOk
+    Verdict = "$roPct% of the frame changed, in a strip under the crosshair"
+    Shots = @(
+        @{ File = (Split-Path $roBefore -Leaf); Caption = 'before' },
+        @{ File = (Split-Path $roAfter -Leaf); Caption = 'after' }
+    )
+}
 
 '--- eye level, where looks matter'
 Park-Eye $c0.X $c0.Z
