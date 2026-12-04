@@ -1,7 +1,11 @@
 package com.chunkconnector.region;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.resources.ResourceKey;
@@ -69,6 +73,16 @@ import com.chunkconnector.Registration;
 // add can push a neighbour's level back up. Every region block-ticks a one-chunk border, and the
 // consequence players actually meet is this: UNLINKING A CHUNK THAT STILL BORDERS THE REGION DOES
 // NOT STOP IT TICKING. It reads exactly like the mod ignoring the edit, so RegionEditor says so.
+//
+// AND IT REACHES INTO OTHER REGIONS, which is why regions do not wake on player proximity alone.
+// Propagation does not stop at a region boundary: if an active region's bleed lands on a dormant
+// region's members, those members tick while the rest of their own region stays frozen - this
+// mod's promise broken inside a region someone linked specifically to stop that. A player can
+// never cause it, because their own disc reaches simulationDistance + 2 and a region wakes at
+// simulationDistance + PRELOAD_MARGIN, which is further; a neighbouring region can, because
+// nothing was measuring it. So wantedRegions closes the wake set under "within two chunks of
+// something already awake", and regions that near each other rise and sleep as one group. See
+// testing/neighbour-pass.ps1.
 //
 // Dropping to radius 1 would buy a clean inert border - member 32, border 33 - at the cost of
 // members never entity ticking. Scheduled block ticks would survive that, but every contraption in
@@ -158,11 +172,12 @@ public class RegionActivator {
         }
 
         int margin = playerReach(level) + Config.PRELOAD_MARGIN.get();
+        Set<UUID> awake = wantedRegions(level, store, margin);
 
         for (ChunkRegion region : store.regions()) {
             Held held = levelStates.computeIfAbsent(region.id(), id -> new Held());
             held.ticks++;
-            boolean wanted = anyPlayerNear(level, region, margin);
+            boolean wanted = awake.contains(region.id());
 
             switch (held.state) {
                 case DORMANT -> {
@@ -344,6 +359,78 @@ public class RegionActivator {
     private int playerReach(ServerLevel level) {
         PlayerList players = level.getServer().getPlayerList();
         return Math.min(players.getViewDistance(), players.getSimulationDistance());
+    }
+
+    // How far an ACTIVE member drags its surroundings up with it, and the reason a region cannot be
+    // woken on player proximity alone.
+    //
+    // A member sits at level 31. ChunkTracker spreads a level to all eight neighbours at level+1
+    // and outward from there, so one chunk out is 32 (BLOCK_TICKING - block entities there DO tick)
+    // and two out is 33 (loaded, inert). Three out is 34, which is not loaded at all. Hence 2.
+    private static final int BLEED = 2;
+
+    // Which regions should be held up this tick.
+    //
+    // WHY THIS IS NOT JUST anyPlayerNear PER REGION. It used to be, and that left a region able to
+    // half-wake its neighbour. Propagation does not stop at a region boundary: an ACTIVE region's
+    // members drag everything within BLEED chunks up with them, and if what they land on happens to
+    // be another region's members, those members tick while the rest of their own region stays
+    // frozen. The margin was sized so a PLAYER could never do this - a player's own disc reaches
+    // simulationDistance + 2, and the margin is simulationDistance + PRELOAD_MARGIN, which is
+    // further - so proximity to a player was a complete answer for players and no answer at all for
+    // regions.
+    //
+    // That is this mod's own promise broken inside a region a player linked specifically to stop it:
+    // a sequencer in the dragged-up chunk keeps counting while the thing it drives sits still.
+    //
+    // THE ONLY AVAILABLE REPAIR IS TO WAKE THE NEIGHBOUR. Propagation takes the minimum of what
+    // reaches a chunk, so no ticket this mod adds can push a member's level back UP - a dragged-up
+    // chunk cannot be made inert again while its neighbour is active. The split can only be closed
+    // from the other side, by bringing the rest of that region up to meet it.
+    //
+    // So: start from the regions a player wants, then close the set under "within BLEED chunks of
+    // something already in it". Closure rather than a single pass because the region we just woke
+    // now bleeds into ITS neighbours, and stopping after one step would simply move the split one
+    // region along.
+    //
+    // CHAINS WAKE TOGETHER, which is the cost. Regions strung within BLEED chunks of each other
+    // form one group that rises and sleeps as a unit, so a line of them laid end to end is woken by
+    // a player near any one of them. That is the honest reading of what they are - one tick
+    // neighbourhood - but it does mean a player can hold more chunks up than the region they walked
+    // past. Leave a three chunk gap between regions meant to sleep independently.
+    private Set<UUID> wantedRegions(ServerLevel level, RegionStore store, int margin) {
+        Set<UUID> wanted = new HashSet<>();
+        Deque<ChunkRegion> pending = new ArrayDeque<>();
+        for (ChunkRegion region : store.regions()) {
+            if (anyPlayerNear(level, region, margin) && wanted.add(region.id())) {
+                pending.add(region);
+            }
+        }
+        // One region cannot bleed into anything, and that is the overwhelmingly common case. Skip
+        // the box probing entirely rather than walk it to discover there is nobody to find.
+        if (wanted.isEmpty() || store.regions().size() < 2) {
+            return wanted;
+        }
+        while (!pending.isEmpty()) {
+            ChunkRegion region = pending.removeFirst();
+            for (ChunkPos pos : region.chunks()) {
+                for (int dx = -BLEED; dx <= BLEED; dx++) {
+                    for (int dz = -BLEED; dz <= BLEED; dz++) {
+                        UUID id = store.regionIdAt(ChunkPos.pack(pos.x() + dx, pos.z() + dz));
+                        // Its own members land here constantly - every region is within BLEED of
+                        // itself - and wanted.add returns false for those, so they cost a set
+                        // lookup and nothing else.
+                        if (id != null && wanted.add(id)) {
+                            ChunkRegion other = store.byId(id);
+                            if (other != null) {
+                                pending.add(other);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return wanted;
     }
 
     // Proximity rather than "is it loaded": asking whether a chunk is loaded would be circular,
