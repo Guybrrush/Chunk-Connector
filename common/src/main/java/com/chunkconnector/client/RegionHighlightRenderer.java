@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.state.LevelRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -18,17 +19,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import org.joml.Matrix4f;
 
 import com.chunkconnector.ModInfo;
-import com.chunkconnector.ChunkConnector;
 import com.chunkconnector.item.ChunkLinkerItem;
 
 // Draws a region's boundary as a translucent curtain in the region's own colour.
@@ -40,7 +34,6 @@ import com.chunkconnector.item.ChunkLinkerItem;
 //
 // Shown only while the Chunk Linker is held. Regions are a build-time concern, and a permanent
 // overlay across a base would be unusable.
-@EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
 public final class RegionHighlightRenderer {
 
     // Horizontal steps per chunk side: one per block, because the ground glow has to follow the
@@ -172,22 +165,17 @@ public final class RegionHighlightRenderer {
     // builds, which is the closest thing vanilla has to this and a useful thing to compare
     // against. It is rebuilt here rather than borrowed because a vanilla debug pipeline is free to
     // change for vanilla's reasons, and this surface is the mod's only visual output.
-    private static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
+    // Public because registering it is the loader module's job. NeoForge hands it to
+    // RegisterRenderPipelinesEvent. Forge and Fabric have no such event and do not need one:
+    // GlDevice.getPipeline compiles a pipeline on first draw, and precompiling is only a
+    // startup warm-up over the vanilla set.
+    public static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
             .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
             .withLocation(ResourceLocation.fromNamespaceAndPath(
                     ModInfo.MODID, "pipeline/region_surface"))
             .withCull(false)
             .withDepthWrite(false)
             .build();
-
-    // Pipelines have to be handed to the client's pipeline compiler before anything draws with
-    // them; an unregistered one has no compiled program behind it. RegisterRenderPipelinesEvent
-    // fires on the mod bus, client side only, after vanilla's own are in - and this class is
-    // already an @EventBusSubscriber, so the listener costs one method.
-    @SubscribeEvent
-    public static void onRegisterPipelines(RegisterRenderPipelinesEvent event) {
-        event.registerPipeline(REGION_SURFACE_PIPELINE);
-    }
 
     private static final RenderType REGION_SURFACE = RenderType.create(
             ModInfo.MODID + "_region_surface",
@@ -203,19 +191,24 @@ public final class RegionHighlightRenderer {
                     .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
                     .createCompositeState(false));
 
-    // AFTER PARTICLES, and at 1.21.8 that is said by the PARAMETER TYPE rather than by a check.
+    // WHEN IN THE FRAME, which is a decision each loader module makes and this file only
+    // constrains. The curtain is translucent and has to be drawn after everything it blends over,
+    // so it belongs late: after terrain, entities and particles, and before weather. NeoForge says
+    // that with the parameter type of its listener, Forge with where the frame pass is inserted,
+    // and Fabric by which WorldRenderEvents event is subscribed - BEFORE_TRANSLUCENT is the closest
+    // by position, with BEFORE_DEBUG_RENDER and END_MAIN the alternatives, and the screenshots
+    // decide it rather than the class list.
+
+    // The render seam. Every loader reaches level rendering differently - NeoForge through
+    // RenderLevelStageEvent, Forge through a frame-graph pass, Fabric through WorldRenderEvents -
+    // but MC 1.21.9 made LevelRenderState the thing all three hand over, so the whole body below
+    // is loader-neutral and lives here instead of being written out once per loader.
     //
-    // RenderLevelStageEvent was a concrete class carrying a Stage field, so every listener was
-    // called for every stage and opened with `if (getStage() != ...) return;`. At 1.21.8 the
-    // class is abstract with one subclass per stage, and the bus refuses a listener registered
-    // against the abstract parent - "Register a listener to one of its subclasses instead!" -
-    // which is how the 1.21.5 jar is rejected on 1.21.8 despite every symbol in it resolving.
-    //
-    // The stage choice itself is unchanged and still deliberate. The curtain is translucent and
-    // has to be drawn after everything it blends over; after particles is the last stage before
-    // weather, so the region reads correctly against terrain, entities and particles alike.
-    @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent.AfterParticles event) {
+    // The PoseStack is a parameter rather than built here because the body only translates by the
+    // camera offset: a fresh identity matrix would be equivalent ONLY if the stack NeoForge passes
+    // is at identity, which is an assumption about NeoForge internals. Taking it as given keeps the
+    // NeoForge path byte-for-byte what it was when it was verified.
+    public static void renderLevel(LevelRenderState renderState, PoseStack poseStack) {
         if (ClientRegionCache.regions().isEmpty()) {
             return;
         }
@@ -227,14 +220,13 @@ public final class RegionHighlightRenderer {
             return;
         }
 
-        Vec3 camera = event.getLevelRenderState().cameraRenderState.pos;
+        Vec3 camera = renderState.cameraRenderState.pos;
         // Culled at the player's own render distance, not at a fixed radius. Past it there is no
         // terrain drawn to occlude the curtain, so it used to hang in empty sky beyond the edge of
         // the world the player can actually see.
         double reach = minecraft.options.getEffectiveRenderDistance() * 16.0;
         double reachSqr = reach * reach;
 
-        PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
         Matrix4f pose = poseStack.last().pose();
@@ -320,8 +312,9 @@ public final class RegionHighlightRenderer {
                 && !region.contains(chunkX + facingX, chunkZ + facingZ);
     }
 
-    @SubscribeEvent
-    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+    // Called from each loader's own disconnect hook. The cache is client state about a server that
+    // is no longer there; keeping it would draw the previous session's regions over the next one.
+    public static void onLoggingOut() {
         ClientRegionCache.clear();
     }
 
