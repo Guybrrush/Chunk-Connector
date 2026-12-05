@@ -41,6 +41,28 @@ $ErrorActionPreference = 'Stop'
 
 $shots = Join-Path $RunDir 'screenshots'
 $script:Failures = 0
+
+# THE COLOUR BAR: how much of one hue has to be on screen before the curtain counts as drawn,
+# as a fraction of the sampled pixels. Set from measurement, not taste. Measured on Forge
+# 60.1.18 at 854x480, superflat, noon, saturation gate 0.6, over two runs - the exact counts
+# move between runs because a region's colour comes from its UUID and is different every time:
+#
+#                                  curtain drawn        curtain culled
+#     the empty scene                      0 px               0 px
+#     1. one linked chunk          1851-2144 px              0 px
+#     2. extended to a neighbour   1981-2336 px              0 px
+#     3. a line of three             326-412 px              0 px   <- the weakest
+#     4. unlinked from the middle  1485-2310 px              0 px
+#
+# The right-hand column is a real build of this mod whose frame pass was being culled out of the
+# frame graph, so it drew nothing whatever in the level. It reads exactly zero everywhere, in
+# every scenario, in both runs. That is the separation this bar sits in: 0.1% is 77 sampled
+# pixels, four to five times under the weakest curtain and above a column of zeroes.
+#
+# For contrast, on that same culled build the "did the frame change" metric reported between
+# 2.6% and 21.8% of pixels moved, every reading clearing its own 1% bar. It is kept below as a
+# smoke test and is not evidence that anything was drawn.
+$script:ColourBar = 0.001
 $script:Rows = @()
 
 $client = New-Object System.Net.Sockets.TcpClient
@@ -124,7 +146,49 @@ function Unlink-Chunk {
     Send-Verb 'wait 10' -Quiet | Out-Null
 }
 
-# A scenario: park, photograph, change the world, park again, photograph. Assert on the difference.
+
+# WAIT FOR THE WORLD, do not guess at how long it takes.
+#
+# The same lesson the terrain landing below already learned, applied one step earlier. These were
+# fixed waits - 160 ticks for the flat world, 220 for the generated one - and a fixed wait is a
+# guess about a machine. Opening a world that already exists on disk is slower than creating an
+# empty one, generated terrain is slower than superflat, and a busy machine is slower than an
+# idle one. When the guess ran short the very next verb got `ERR no player - not in a world` and
+# the whole pass died at the point where it was about to photograph the thing it exists to
+# photograph.
+#
+# Polling turns the guess into a condition. The player appearing in `status` is the world being
+# ready, by definition, and it is what every verb afterwards actually depends on.
+function Wait-ForWorld {
+    param([int] $MaxTicks = 1200)
+    $waited = 0
+    while ($waited -lt $MaxTicks) {
+        Send-Verb 'wait 20' -Quiet | Out-Null
+        $waited += 20
+        $s = Send-Verb 'status' -Quiet
+        if ($s -match 'level=minecraft:' -and $s -match ' x=-?[\d.]+') { return $waited }
+    }
+    throw "world never finished loading: no player after $MaxTicks ticks"
+}
+# A scenario: park, photograph, change the world, park again, photograph, assert on the pair.
+#
+# TWO ASSERTIONS, and only the second one is evidence.
+#
+# "Changed the frame" is a smoke test. It catches a client that froze, a camera that never moved,
+# a capture that silently failed - and it cannot tell a drawn curtain from a restless one.
+# Measured against a build drawing nothing whatever in the level it still reported between 2.6%
+# and 22.2% of pixels moved, every reading clearing the 1% bar it was judged against, and the
+# floor check at startup measures the same thing fresh every run.
+#
+# "Put its colour on the screen" is the real one, and it comes in two forms because the changes
+# here are of two kinds. See Measure-ColourGain in frames.ps1 for the measurements behind both.
+#
+#   MinColourPresent  the best hue bin of the AFTER frame. The default, and the right question
+#                     for the curtain: these scenarios add and remove at once, so the curtain can
+#                     be plainly on screen while the delta is flat or negative.
+#   MinColourGain     the delta between the frames. Only for a change that purely ADDS, like the
+#                     chunk map arriving in a corner, where the before frame already holds a
+#                     curtain that would satisfy presence on its own. Zero disables it.
 function Scenario {
     param(
         [string] $Name,
@@ -133,7 +197,9 @@ function Scenario {
         [double] $CentreX,
         [double] $CentreZ,
         [scriptblock] $Change,
-        [double] $MinFraction = 0.01
+        [double] $MinFraction = 0.01,
+        [double] $MinColourPresent = $script:ColourBar,
+        [double] $MinColourGain = 0.0
     )
     "--- $Title"
     Park-Fixed $CentreX $CentreZ
@@ -144,13 +210,33 @@ function Scenario {
 
     $diff = Compare-Frames -Before $before -After $after
     $pct = [math]::Round($diff.Fraction * 100, 2)
-    $ok = Check "$Name changed the frame" ($diff.Fraction -ge $MinFraction) "only $pct% of pixels moved"
+    $okDiff = Check "$Name changed the frame (smoke test only)" `
+        ($diff.Fraction -ge $MinFraction) "only $pct% of pixels moved"
+
+    $c = Measure-ColourGain -Before $before -After $after
+    $presentPct = [math]::Round($c.PresentFraction * 100, 3)
+    $gainPct = [math]::Round($c.Fraction * 100, 3)
+
+    $okColour = $true
+    $verdict = "$pct% of the frame changed"
+    if ($MinColourPresent -gt 0) {
+        $okColour = (Check "$Name put its colour on the screen" `
+            ($c.PresentFraction -ge $MinColourPresent) `
+            "best hue bin holds $($c.Present) sampled px ($presentPct%), empty scene holds $script:FloorText") -and $okColour
+        $verdict += "; $presentPct% of sampled pixels sit at $($c.PresentHue)deg"
+    }
+    if ($MinColourGain -gt 0) {
+        $okColour = (Check "$Name added its colour to the screen" `
+            ($c.Fraction -ge $MinColourGain) `
+            "best hue bin gained $($c.Gain) sampled px ($gainPct%), empty scene holds $script:FloorText") -and $okColour
+        $verdict += "; $gainPct% arrived at $($c.BestHue)deg"
+    }
 
     $script:Rows += @{
         Title = $Title
         Note = $Note
-        Passed = $ok
-        Verdict = "$pct% of the frame changed"
+        Passed = ($okDiff -and $okColour)
+        Verdict = $verdict
         Shots = @(
             @{ File = (Split-Path $before -Leaf); Caption = 'before' },
             @{ File = (Split-Path $after -Leaf); Caption = 'after' }
@@ -181,7 +267,7 @@ foreach ($w in @($assertWorld, $lookWorld)) {
 
 Send-Verb 'window 854 480' | Out-Null
 Send-Verb ('world ' + $assertWorld + ' flat 0') | Out-Null
-Send-Verb 'wait 160' | Out-Null
+"  world ready after $(Wait-ForWorld) ticks"
 Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
@@ -192,7 +278,44 @@ Send-Verb 'wait 20' | Out-Null
 $held = Send-Verb 'hold 0'
 Check 'the Connector is in hand' ($held -match 'chunk_linker') "held: $held" | Out-Null
 
+
+# THE EMPTY SCENE, measured rather than assumed.
+#
+# Two captures of the same parked camera with NOTHING changed in between, taken before anything
+# is linked. This fixes both numbers the assertions below lean on:
+#
+#   the noise floor     how much of the frame moves when nothing happened. Whatever differs here
+#                       is the camera, the renderer and the machine - terrain re-rendering,
+#                       sub-pixel settling, dithering - and it is what "the frame changed" is
+#                       really being measured against. Across runs here it has read anywhere
+#                       from 2.6% to 22.2%, which is how that assertion cleared its own 1% bar
+#                       every time on a mod that was drawing nothing.
+#   the colour floor    how much vivid colour this scene holds with no curtain in it. Superflat
+#                       at noon, with the saturation gate at 0.6, it holds NONE - nothing in
+#                       the scenery is vivid enough to count. That is what makes "is its colour
+#                       on screen" a fair question to ask at all.
+#
+# Both are asserted, in the one direction that matters: the colour floor must sit well under the
+# bar the scenarios use. If a future renderer, biome or resource pack makes this scene vivid
+# enough to approach it, the assertions below stop meaning what they claim - and this should
+# fail and say so rather than quietly passing everything downstream.
 $c0 = Chunk-Centre 0 0
+Park-Fixed $c0.X $c0.Z
+$floorA = Capture 'floor-a'
+Send-Verb 'wait 20' -Quiet | Out-Null
+Park-Fixed $c0.X $c0.Z
+$floorB = Capture 'floor-b'
+
+$floorDiff = Compare-Frames -Before $floorA -After $floorB
+$floorCol = Measure-ColourGain -Before $floorA -After $floorB
+$floorDiffPct = [math]::Round($floorDiff.Fraction * 100, 2)
+$floorColPct = [math]::Round($floorCol.PresentFraction * 100, 3)
+$script:FloorText = "$floorColPct% ($($floorCol.Present) px)"
+"  empty scene: nothing changed, yet $floorDiffPct% of pixels moved; its best hue bin holds $script:FloorText"
+
+Check 'the empty scene is clear of the colour bar the scenarios use' `
+    ($floorCol.PresentFraction -lt ($script:ColourBar / 3.0)) `
+    "floor $floorColPct% is not comfortably under $([math]::Round($script:ColourBar * 100, 3))%" | Out-Null
 
 Scenario -Name 'single' -Title '1. One linked chunk' `
     -Note 'Nothing linked, then one chunk linked. The difference is the whole curtain appearing.' `
@@ -210,10 +333,16 @@ Scenario -Name 'split' -Title '4. Unlinked from the middle' `
     -Note 'The middle chunk goes. One region becomes two, in two colours, with a gap between.' `
     -CentreX $c0.X -CentreZ ($c0.Z + 16) -Change { Unlink-Chunk 0 1 }
 
+# A LOWER COLOUR BAR HERE, and for a reason rather than to make it pass. Everything above is the
+# curtain, drawn across the world; this is a HUD panel a couple of hundred pixels square whose
+# region fills are deliberately dimmed, so it puts far less of any one hue on screen - 144
+# sampled pixels, against 412 for the weakest curtain. It is still a colour assertion and still
+# separates cleanly from a floor of exactly zero; it just cannot be held to the curtain's
+# number, so it is asked for a gain of 0.05% where the curtain is asked for 0.1% present.
 Scenario -Name 'map' -Title '5. The chunk map' `
     -Note 'The overlay appears in the corner. Fills say what a chunk belongs to, dots what it is doing.' `
     -CentreX $c0.X -CentreZ ($c0.Z + 16) -Change { Send-Verb 'cmd ckc map on 4' -Quiet | Out-Null } `
-    -MinFraction 0.002
+    -MinFraction 0.002 -MinColourPresent 0 -MinColourGain 0.0005
 Send-Verb 'cmd ckc map off' | Out-Null
 
 # 6. THE CROSSHAIR READOUT, which until now nothing photographed.
@@ -293,7 +422,7 @@ for ($i = 0; $i -lt 150 -and -not $title; $i++) {
     if ($s -match 'level=none' -and $s -match 'overlay=none') { $title = $true }
 }
 Send-Verb ('world ' + $lookWorld + ' normal 12345') | Out-Null
-Send-Verb 'wait 220' | Out-Null
+"  world ready after $(Wait-ForWorld) ticks"
 Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
