@@ -25,6 +25,25 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 sourceSets.main.java.srcDir '../common/src/main/java'
 sourceSets.main.resources.srcDir '../common/src/main/resources'
 
+// THE DEV CLIENT NEEDS ONE DIRECTORY, not two.
+//
+// FML's ClasspathLocator walks the classloader looking for META-INF/mods.toml and treats whatever
+// JAR or directory contains it as the mod. In a normal Gradle layout the processed resources and
+// the compiled classes are two separate directories, so the locator finds a mods.toml in
+// build/resources/main with no @Mod class beside it, and the run dies with "The Mod File ... has
+// mods that were not found" / "The following classes are missing, but are reported in the
+// mods.toml". Both directories ARE on the classpath; nothing tells FML they are one mod. The
+// mods { source sourceSets.main } block in the run config is accepted by ForgeGradle 7.0.41 and
+// has no effect - it produces no fml.modFolders, no MOD_CLASSES, and nothing in the generated run
+// metadata. Checked on the launched process's own command line, not assumed.
+//
+// Pointing the resources output at the classes directory puts the mods.toml next to the classes,
+// which is what the locator is actually looking for. The built jar is unaffected either way, since
+// the jar task packages sourceSets.main.output and that is the same set of files however many
+// directories they came from - which is also why :forge:build was green the whole time this was
+// broken. A green build is not evidence the mod loads.
+sourceSets.main.output.resourcesDir = layout.buildDirectory.dir('classes/java/main')
+
 minecraft {
     mappings channel: 'official', version: minecraft_version
 
@@ -32,6 +51,7 @@ minecraft {
         configureEach {
             workingDir = layout.projectDirectory.dir('run')
         }
+
         register('client')
         register('server') {
             args '--nogui'

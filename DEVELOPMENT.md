@@ -376,3 +376,109 @@ which has no stack to hand over, passes a new one.
 Which Fabric event corresponds to NeoForge's `AfterParticles` is still open: `BEFORE_TRANSLUCENT`
 is the closest by position in the frame, with `BEFORE_DEBUG_RENDER` and `END_MAIN` the
 alternatives. That is a question for the screenshots, not for the class list.
+
+### What the Forge module costs, item by item
+
+The class-presence scan said most of the port checklist had a direct counterpart, and it was right
+about that. What it could not say is where the SHAPE differs, which is where all the work was.
+Written down because the other eight branches have to be done again and none of this is guessable.
+
+**Cancelling an event is a return value now.** EventBus 7 has no `setCanceled`. A cancellable event
+is subscribed with `addListener(Predicate<T>)`, and returning `true` is what cancels it. So the
+left-click handler, which on NeoForge opens with `event.setCanceled(true)` and then falls through
+early returns, has to be inverted: every early return says `false` for "not ours, leave it alone",
+and every path that handled the click says `true`. Getting that backwards is not a compile error -
+it silently stops cancelling the vanilla block break, which is the only reason the handler exists.
+
+**There is no IEventBus and no per-mod bus object.** `DeferredRegister.register` takes a
+`BusGroup`, from `ModContainer.getModBusGroup()`. Game events are not registered against a bus at
+all; each event class owns a static `BUS` and you add listeners to it directly.
+
+**Config registration moved off the container.** `ModContainer.registerConfig` does not exist;
+it is `ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, spec)`, taking an
+`IConfigSpec`. `ForgeConfigSpec` is otherwise NeoForge's `ModConfigSpec` with a different name -
+the builder calls, the value types and the get/set/save surface are identical, so the config class
+is a copy with one import changed.
+
+**`setId` has to be said out loud.** From MC 1.21.5 an `Item.Properties` carries its own registry
+key. NeoForge's `DeferredRegister.Items.registerItem` fills it in from the name it was given;
+Forge's `DeferredRegister` takes a plain `Supplier` and never sees the properties, so the key is
+built and set by hand. Forgetting it compiles and then fails at registration.
+
+**PayloadChannel is package-private**, so the built channel can only be held by its public
+supertype, `Channel<CustomPacketPayload>`. And `build()` lives on `ChannelBuildable`, which
+`PayloadFlow` implements and `PayloadProtocol` does not - so the consumer forms,
+`clientbound(flow -> ...)`, hand back a protocol with nothing to build on it. The no-argument forms
+keep a flow in hand the whole way down.
+
+**The codec needs narrowing.** `NetworkProtocol.PLAY` is typed to `RegistryFriendlyByteBuf` and
+`add()` wants a `StreamCodec` over exactly that. The shared codecs are declared over
+`FriendlyByteBuf`, which NeoForge accepts because its registrar takes
+`StreamCodec<? super RegistryFriendlyByteBuf, T>`. Java generics are invariant, so Forge does not.
+A three-line adapter in the Forge module fixes it, and keeps `common/` from having to know which
+loader is fussier about buffer types.
+
+### The null datafix type is a NeoForge-only licence
+
+The most consequential thing found while writing this module, and the one most likely to have
+shipped broken.
+
+`Services.SAVED_DATA_FIX_TYPE` exists because NeoForge patches `SavedDataType` to accept a null
+`dataFixType` - their own comment says they have no update logic compatible with DFU - and this mod
+was passing null. Forge's copy of `SavedDataType` is plain vanilla: no `@Nullable`, no
+three-argument constructor.
+
+Passing null there still COMPILES. It also still WORKS, on a fresh world, because
+`DimensionDataStorage` only dereferences the type inside `if (Files.exists(path))`. It throws the
+SECOND time the world is loaded. Every pass in `testing/` creates its world from scratch, so the
+whole suite would have been green on a build that breaks the moment a player reopens their save.
+
+Forge and Fabric therefore bind a real type, and the choice is measured rather than picked:
+`SAVED_DATA_RANDOM_SEQUENCES`, `SAVED_DATA_FORCED_CHUNKS` and `SAVED_DATA_MAP_DATA` have no fixes
+registered against them in `DataFixers`, where `SAVED_DATA_SCOREBOARD` has five. Binding one of the
+empty ones hands DFU a real type and gives it nothing to apply to this mod's NBT, which is the
+behaviour null was standing in for.
+
+THE TEST GAP IS THE REAL LESSON. A second-load assertion belongs in the loading pass - open the
+world, build a region, leave, reopen, and check the region is still there. Nothing in the suite
+reopens a world, so an entire class of persistence fault is currently invisible on every loader,
+NeoForge included.
+
+### A green build is not evidence the mod loads
+
+Forge's jar built cleanly through every single dev-run failure in this port, which is worth saying
+plainly because it is the trap that costs the most time. The jar task packages
+`sourceSets.main.output`, and that is the same set of files however many directories they came
+from - so `:forge:build` cannot see the problem that stops `:forge:runClient` dead.
+
+The problem is that in a dev run the compiled classes and the processed resources are two separate
+directories. FML's `ClasspathLocator` walks the classloader looking for `META-INF/mods.toml` and
+treats whatever jar or directory contains it as the mod, so it finds a `mods.toml` in
+`build/resources/main` declaring chunkconnector, finds no `@Mod` class beside it, and dies with
+"The Mod File ... has mods that were not found". Both directories are on the classpath; nothing
+tells FML they are one mod.
+
+The fix is one line, and it is in `forge/build.gradle`:
+
+    sourceSets.main.output.resourcesDir = layout.buildDirectory.dir('classes/java/main')
+
+The obvious-looking fix is the wrong one. ForgeGradle 7.0.41 ACCEPTS a `mods { chunkconnector {
+source sourceSets.main } }` block in the runs block and does nothing with it - no `fml.modFolders`,
+no `MOD_CLASSES`, nothing in the generated run metadata. That was established by reading the
+launched process's own command line, and then confirmed by deleting the block and watching the
+client still load. It is not in the build file, deliberately: dead configuration with a confident
+comment above it is worse than no comment.
+
+Also note `@Mod` classes need a NO-ARG constructor on Forge. `FMLModContainer` reflects for
+`getDeclaredConstructor()` with an empty array, so NeoForge's habit of taking an `IEventBus` or a
+`ModContainer` parameter fails at load with `NoSuchMethodException`. Context comes from
+`FMLJavaModLoadingContext.get()` instead - `getModBusGroup()`, `getContainer()`, `registerConfig()`.
+
+WHAT "IT LOADS" IS CURRENTLY WORTH. The evidence is six log lines, in order: the mod file is found
+valid, `FMLModContainer` is created for `com.chunkconnector.ForgeMod`, the modclass loads, the
+config spec is tracked (so the constructor reached `registerConfig`, its second-to-last statement),
+`@EventBusSubscriber` injection runs, and a resource pack is generated for the mod - after which the
+client reaches its resource reload and the title screen with no `ModLoadingException`. That also
+settles item registration indirectly, since `DeferredRegister` entries register during mod loading
+and a missing `setId` throws there. It does NOT settle rendering, networking, commands or the wand,
+because Dev-Harness is NeoForge-only and there is no automated pass on Forge yet.
