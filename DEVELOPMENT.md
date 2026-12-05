@@ -549,18 +549,52 @@ off it and writing the package from memory cost a compile cycle, because `WorldR
 `...client.rendering.v1.world` and not in `...client.rendering.v1` where `HudElementRegistry`'s
 neighbour `hud` package made it look like it should be.
 
-### Fabric is the only loader that tells you the pack metadata is wrong
+### One pack.mcmeta has to describe two pack types
 
 Found by reading the Fabric client's log rather than by looking for it. `common/`'s `pack.mcmeta`
-declares `"pack_format": 34`, which is roughly MC 1.21.0; 1.21.10's own version.json reports
-resource format 69 and data format 88. Fabric says so:
+used to declare `"pack_format": 34`, roughly MC 1.21.0, and Fabric was the only loader that said
+so:
 
     Removed resource pack chunkconnector from options because it is no longer compatible
 
-NeoForge and Forge force mod resource packs on and say nothing, which is why this survived nine
-version ranges unnoticed. The effect today is cosmetic - the pack is still in the ResourceManager's
-reload list, the atlases build, and nothing complains about a missing chunk_linker texture, model or
-lang entry on any loader - so it is left for its own change rather than folded into the Fabric
-module, because `pack.mcmeta` is shared and touching it means re-verifying NeoForge. Noted here
-because the general point outlives the fix: a warning only one loader emits is still a fact about
-all three.
+NeoForge and Forge force mod resource packs on and say nothing, which is why it survived nine
+version ranges unnoticed. A warning only one loader emits is still a fact about all three.
+
+The fix is not "write the current number", because there is no single current number. The mod
+ships assets *and* one recipe, so the one shared `pack.mcmeta` is read twice: once as a client
+resource pack and once as a server data pack. By 1.21.10 those have drifted apart - version.json
+reports resource format 69 and data format 88 - and `PackMetadataSection` is now
+`(Component description, InclusiveRange<PackFormat> supportedFormats)` with separate `CLIENT_TYPE`
+and `SERVER_TYPE` codecs, `PackFormat` carrying a major and a minor.
+
+What makes that a contradiction rather than an inconvenience is `PackFormat.lastPreMinorVersion`,
+which is **64 for client resources and 81 for server data**. That per-type cutoff decides which
+fields are legal, and the two rules point opposite ways:
+
+| `min_format` major | what the codec demands |
+| --- | --- |
+| above the cutoff | `supported_formats` is refused - "deprecated starting from pack format 65" |
+| at or below it | `supported_formats` **and** `pack_format` are both required |
+
+A range starting at 69 is above the client cutoff and below the data one, so the same file is told
+to drop `supported_formats` by one codec and to add it by the other. Declaring the two numbers
+separately is not an option either: the field names are identical for both pack types.
+
+The only shape that parses *and* comes back compatible for both puts the whole range below the
+client cutoff - `min_format` at most 64, `max_format` at least 88, `supported_formats` equal to
+that pair, and a `pack_format` inside it. The tightest such declaration is the one in the file,
+64 to 88. It is deliberately wider than the mod's real support because it is the narrowest thing
+the format can express. Nothing is lost by that: the version gate is the loader metadata
+(`minecraft_version_range=[1.21.10]`, and its Fabric and Forge spellings), which refuses the jar
+anywhere else, so this range is only ever read on 1.21.10.
+
+Deleting the file instead would work on two loaders out of three. Fabric synthesises one per pack
+type from the game's own `SharedConstants.getCurrentVersion().packVersion(type)`
+(`ModResourcePackUtil.openDefault`), and NeoForge makes every format field optional and treats a
+missing section as compatible (`ResourcePackLoader`). Forge uses vanilla's `Pack.readMetaAndCreate`
+and turns a missing or unparseable section into an ERROR-stage `fml.modloading.brokenresources`.
+So the file has to stay, and it has to be valid under the *vanilla* codec for both pack types.
+
+Checked by decoding the file with `PackFormat.packCodec` for each `PackType` straight out of the
+1.21.10 jar rather than from the wiki: 64.0 .. 88.* both times, compatible with 69.0 and with
+88.0. The old file parsed and came back incompatible for both.
