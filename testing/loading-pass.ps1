@@ -190,11 +190,31 @@ Check 'the Connector is in hand before anything is linked' `
 #
 # Deliberately broad - any ERROR or WARN naming this mod. A narrower pattern would have to
 # predict the next format change's wording, which is precisely what cannot be predicted.
+#
+# WITH EXACTLY ONE EXCLUSION BEYOND THE BANNER, and it is a loader difference rather than a
+# judgement call. Forge keeps the server config inside the world, at
+# <world>/serverconfig/chunkconnector-server.toml, and this pass deletes the world every run - so
+# Forge writes that file from the spec on every single run and says so at WARN:
+#
+#     [ForgeConfigSpec/CORE]: Configuration file .\saves\ckc-loading\serverconfig\
+#     chunkconnector-server.toml is not correct. Correcting
+#
+# "Correcting" there means "creating", which is why it cannot be fixed at the source the way the
+# NeoForge noise above can: there is no stale file to remove, and the world has to exist before
+# the directory does. A warning that fires on every run regardless of what the mod does carries
+# no information, and leaving it in would mean this assertion could never pass on Forge.
+#
+# The exclusion is kept as narrow as the message allows - that logger, that wording, this mod's
+# own file - so a different config complaint, including one about a value rather than the file,
+# still fails. What it gives up is the case where one of the mod's own defaults fails its own
+# validator, which produces this same line; the written file was read back by hand once and
+# matched the declared defaults exactly, and asserting that properly belongs in a config pass.
 $log = Join-Path $RunDir 'logs/latest.log'
 $complaints = @()
 if (Test-Path $log) {
     $complaints = Select-String -Path $log -Pattern '(ERROR|WARN).*chunkconnector' |
         Where-Object { $_.Line -notmatch 'Chunk Connector 0' } |
+        Where-Object { $_.Line -notmatch 'ForgeConfigSpec.*chunkconnector-server\.toml is not correct\. Correcting' } |
         ForEach-Object { ($_.Line -replace '^\[[^\]]*\]\s*', '') } |
         Select-Object -Unique
 }
