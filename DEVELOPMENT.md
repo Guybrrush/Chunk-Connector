@@ -309,8 +309,30 @@ Forge one. This is also why the MDK sets `eventbus.api.strictRuntimeChecks` and 
 **There is no level-render event.** Forge 1.21.10's entire `client/event` package contains no
 `RenderLevelStageEvent`, no stage enum, and nothing with "Stage" or "Pipeline" in the name. The
 replacement is the MC 1.21.9 frame graph: `AddFramePassEvent` lets you add a named pass, and
-`FramePassManager.PassDefinition` gives you `extracts(bundle, pass, deltaTracker)` to declare
-targets and `executes(LevelRenderState state)` to draw.
+`FramePassManager.PassDefinition` gives you somewhere to declare targets and
+`executes(LevelRenderState state)` to draw.
+
+**DECLARING A TARGET IS NOT OPTIONAL.** `FrameGraphBuilder` culls passes, and one that declares
+nothing is dropped before it ever runs. `identifyPassesToKeep` seeds the keep-set from exactly
+two places - the latest writer of an imported external resource, and any pass that called
+`disableCulling` - and reaches everything else transitively. `LevelRenderer` imports `main` as an
+external resource and writes it through `readsAndWrites` fifteen times while calling
+`disableCulling` not once, so writing `main` IS how vanilla's own passes stay alive. This mod
+declared nothing at first, on the reasoning that it could draw into whatever was already bound.
+That is true of NeoForge's `RenderLevelStageEvent` and Fabric's `WorldRenderEvents`, where you
+are called from inside vanilla's own pass, and false here, where the pass is yours and the graph
+decides whether to run it. The curtain was never drawn on Forge while the mod loaded, ran,
+logged, and passed every assertion there was.
+
+**WHICH METHOD TO OVERRIDE DIFFERS ACROSS THE ADMITTED RANGE.** 60.0.19 calls
+`extracts(bundle, pass)`; 60.1.18 calls `extracts(bundle, pass, deltaTracker)`, which does not
+exist on 60.0.19 at all. Both defaults delegate to `targets(bundle, pass)`, so `targets` is the
+one method the whole range reaches - and it is deprecated for removal since 1.21.10. Overriding
+the undeprecated three-argument form instead would declare nothing across the older half of the
+range, which looks exactly like the bug above. `PassDefinition` is also not reliably a functional
+interface: on 60.0.19 all four of its methods are default and only later does
+`executes(LevelRenderState)` become abstract, so a lambda binds to a SAM that does not exist
+everywhere the mod is admitted. An anonymous class overriding by name does not.
 
 That turns out to be a near-match for what this mod already does. The NeoForge renderer touches
 its event exactly twice - `getLevelRenderState()` and `getPoseStack()` - and takes its buffer
@@ -326,7 +348,10 @@ compiles on first draw, and `precompilePipeline` is only a startup warm-up over
 `RenderPipelines.getStaticPipelines()`. NeoForge's event buys an earlier compile, not the ability
 to compile at all - and this mod's pipeline is built from `DEBUG_FILLED_SNIPPET`, so its shaders
 are vanilla files that `defaultShaderSource` resolves. CAVEAT: that is read off the source, not
-observed. Confirm the highlight actually draws the first time a Forge client renders it.
+observed. RESOLVED, and the answer was no - though not for this reason. The pipeline compiles
+and draws correctly; the pass it was drawing in was being culled, so nothing reached the screen.
+Worth keeping as a reminder that the caveat was right to exist: the first Forge client to render
+the highlight did not render it, and nothing except looking at the screen would have said so.
 
 **Networking is channel-based.** `ChannelBuilder`, `Channel`, `EventNetworkChannel` and
 `CustomPayloadEvent`; no `PayloadRegistrar` and no `RegisterPayloadHandler`. The payload records
