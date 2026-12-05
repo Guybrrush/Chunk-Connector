@@ -11,19 +11,23 @@
 #            moves around the frame - but it is the only view that answers whether the thing looks
 #            right, which a top-down frame cannot.
 #
-# ASSERTIONS COMPARE TWO FRAMES OF THE SAME RUN, never a blessed image. The camera is parked, the
-# frame is taken, the world is changed, the frame is taken again from the identical position. The
-# difference is the change, by construction - nothing to bless, nothing to re-bless, and it means
-# the same thing on every Minecraft version. See frames.ps1.
+# TWO FRAMES OF THE SAME RUN, never a blessed image. The camera is parked, the frame is taken,
+# the world is changed, the frame is taken again from the identical position. Nothing to bless,
+# nothing to re-bless, and it means the same thing on every Minecraft version. See frames.ps1.
 #
-# WHAT "THE FRAME CHANGED" DOES NOT PROVE. These assertions ask whether two frames DIFFER, not
-# whether the mod drew anything, and the two come apart. Run against a Forge build whose region
-# curtain was being culled out of the frame graph - drawing literally nothing in the level - this
-# pass reported ALL VISUAL ASSERTIONS PASSED, and single.png was bare grass. A parked camera
-# still differs frame to frame by more than the threshold, so the difference was never the mod's.
-# The pass is therefore sound as a smoke test and worthless as proof that a thing is on screen:
-# only looking at the captures, or an assertion about the curtain's own colour in a known part of
-# the frame, can tell those apart. See DEVELOPMENT.md on the frame graph for what was culled.
+# BUT "THE FRAME CHANGED" IS NOT EVIDENCE, and for most of this project it was the only thing
+# asserted. Those assertions ask whether two frames DIFFER, not whether the mod drew anything,
+# and the two come apart completely. Run against a Forge build whose region curtain was being
+# culled out of the frame graph - drawing literally nothing in the level - this pass reported
+# ALL VISUAL ASSERTIONS PASSED and its own single.png was bare grass. A parked camera differs
+# from itself by 2.6% to 22.2% of pixels depending on the run, so a 1% bar was clearing itself.
+#
+# What decides it is the mod's own COLOUR: see Measure-ColourGain in frames.ps1. The curtain is
+# drawn at hsvToRgb(hue, 0.85, 1.0) and nothing in a superflat noon scene is that saturated, so
+# asking whether a block of one vivid hue is on screen separates the two builds absolutely -
+# hundreds to thousands of pixels when it draws, exactly zero in every scenario when it does
+# not. The frame-difference checks are kept and relabelled as the smoke tests they are: they
+# still catch a frozen client, a camera that never moved, and a capture that silently failed.
 #
 # The assertion world is SUPERFLAT, deliberately: a uniform ground height makes the fixed camera
 # exact and the frames maximally comparable. The appearance world is generated terrain at a fixed
