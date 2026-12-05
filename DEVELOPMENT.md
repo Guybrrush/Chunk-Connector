@@ -482,3 +482,85 @@ client reaches its resource reload and the title screen with no `ModLoadingExcep
 settles item registration indirectly, since `DeferredRegister` entries register during mod loading
 and a missing `setId` throws there. It does NOT settle rendering, networking, commands or the wand,
 because Dev-Harness is NeoForge-only and there is no automated pass on Forge yet.
+
+### What the Fabric module costs, item by item
+
+Fabric asks the least of the three loaders, and the places where it asks something DIFFERENT are
+not the places the API listing suggests.
+
+**Registration is just vanilla.** Fabric calls `onInitialize` with the built-in registries still
+unfrozen, so there is no DeferredRegister, no registry event and no bus: `Registry.register` is
+called in order from one method. `setId` still has to be said out loud, exactly as on Forge, since
+only NeoForge's registerItem helper fills it in from the name.
+
+**No item subclass at all.** `onItemUseFirst` is a Forge-family extension to `Item`, which is why
+both Forge and NeoForge carry a four-line subclass of `ChunkLinkerItem` to reach
+`useOnChunk`. Fabric reaches the same static method from `UseBlockCallback`, so it registers the
+plain common class. Left-click goes through `AttackBlockCallback` in place of
+`PlayerInteractEvent.LeftClickBlock`.
+
+**Cancelling is a third different idiom.** NeoForge says `event.setCanceled(true)`, Forge returns
+`true` from a `Predicate`, and Fabric returns an `InteractionResult` where anything other than
+`PASS` stops vanilla handling. All three are silent failures when written backwards: nothing fails
+to compile, the wand simply stops suppressing the block break.
+
+**FORGE IS THE ODD ONE OUT ON CODECS, not NeoForge.** `PayloadTypeRegistry.playS2C()` is declared
+over `RegistryFriendlyByteBuf` and its register method takes `StreamCodec<? super B, T>`, so the
+shared codecs in common/ - declared over the wider `FriendlyByteBuf` - are accepted unchanged, the
+same way NeoForge accepts them. Only Forge's registrar is invariant and needs the narrowing adapter.
+Worth knowing before treating the Forge module as the portable shape to copy.
+
+**No enqueueWork.** Both Forge and NeoForge hand a payload handler a context whose `enqueueWork`
+moves the body off the netty thread. Fabric's networking API already calls handlers on the main
+thread, so the Fabric lambdas are the bodies that are wrapped on the other two. Wrapping again
+would be harmless; assuming the opposite and adding locking would not be.
+
+**Ticking is per-level, not per-server.** Forge and NeoForge give one server-tick event and the
+handler loops `getAllLevels()`; Fabric fires `END_WORLD_TICK` once per level and hands it in. Same
+work and same order, but there is no single once-per-tick moment on Fabric, so anything needing one
+across all levels would have to use a server tick event instead.
+
+**Fabric API has no config system, and that is where the real divergence is.** The config is written
+by hand, as JSON because Gson ships with Minecraft, into `<world>/serverconfig/` to match where the
+other two put theirs. The format does not matter. THE RANGES DO: on NeoForge and Forge
+`defineInRange` refuses an out-of-bounds value before the mod sees it, and nothing on Fabric would,
+so `FabricConfig.clamp` enforces `[1, 256]` and `[1, 32]` on the way in from disk AND from a setter.
+Without it the admin screen on Fabric would accept a region size the identical screen refuses on
+NeoForge, and that divergence would first appear as a server dying under a preload.
+
+### Reading Fabric API signatures without guessing
+
+The cached fabric-api jars are INTERMEDIARY, so every Minecraft type in them prints as `class_3218`
+and the signatures are unreadable as they stand. Two mapping files are in Loom's cache and only one
+of them is the right one:
+
+- `caches/fabric-loom/1.21.10/intermediary-v2.tiny` maps OBFUSCATED to intermediary. Looking up
+  `class_3218` in it finds nothing, because intermediary is its output column, not its input.
+- `caches/fabric-loom/1.21.10/layered/loom.mappings-layered+hash.*.jar` holds `mappings/mappings.tiny`
+  with namespaces `intermediary named official`. Column 2 to column 3 is the lookup that turns
+  `class_3218` into `ServerLevel` and `class_11658` into `LevelRenderState`.
+
+With that in hand, `javap` on the extracted jars answers shape questions directly - which is how
+`StreamCodec<? super B, T>`, the absence of `enqueueWork`, and `HudElement.render(GuiGraphics,
+DeltaTracker)` were established rather than assumed.
+
+AND USE THE PATHS THE SCAN RETURNS. The scan indexes full class PATHS; reading only the simple name
+off it and writing the package from memory cost a compile cycle, because `WorldRenderEvents` is in
+`...client.rendering.v1.world` and not in `...client.rendering.v1` where `HudElementRegistry`'s
+neighbour `hud` package made it look like it should be.
+
+### Fabric is the only loader that tells you the pack metadata is wrong
+
+Found by reading the Fabric client's log rather than by looking for it. `common/`'s `pack.mcmeta`
+declares `"pack_format": 34`, which is roughly MC 1.21.0; 1.21.10's own version.json reports
+resource format 69 and data format 88. Fabric says so:
+
+    Removed resource pack chunkconnector from options because it is no longer compatible
+
+NeoForge and Forge force mod resource packs on and say nothing, which is why this survived nine
+version ranges unnoticed. The effect today is cosmetic - the pack is still in the ResourceManager's
+reload list, the atlases build, and nothing complains about a missing chunk_linker texture, model or
+lang entry on any loader - so it is left for its own change rather than folded into the Fabric
+module, because `pack.mcmeta` is shared and touching it means re-verifying NeoForge. Noted here
+because the general point outlives the fix: a warning only one loader emits is still a fact about
+all three.
