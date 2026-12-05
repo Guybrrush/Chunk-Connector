@@ -118,7 +118,7 @@ It cost the harness four shims. See "the instrument broke first".
 
 The jar built on **this** branch, with `minecraft_version_range` widened while probing so the
 loader will accept it, launched on each version through `../Version-Runner` and put through all
-three passes: `loading-pass.ps1` (9 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
+three passes: `loading-pass.ps1` (9 assertions), `visual-pass.ps1` (8) and `admin-pass.ps1` (14).
 
 A control run comes first every time, now as a script: `../Dev-Harness/control-pass.ps1`, run with
 the mod absent. If the instrument is broken, a failure higher up means nothing — and on the
@@ -127,7 +127,7 @@ instrument broke first".
 
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
-| 1.21.10 | 21.10.64 | yes | 9/9 | 7/7 | 14/14 |
+| 1.21.10 | 21.10.64 | yes | 9/9 | 8/8 | 14/14 |
 | 1.21.11 | 21.11.48 | — | | | | 37 compile errors, see below |
 
 **This branch supports `[1.21.10]` exactly, and the boundary is clean on both sides.** NeoForge
