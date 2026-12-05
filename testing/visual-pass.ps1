@@ -16,6 +16,15 @@
 # difference is the change, by construction - nothing to bless, nothing to re-bless, and it means
 # the same thing on every Minecraft version. See frames.ps1.
 #
+# WHAT "THE FRAME CHANGED" DOES NOT PROVE. These assertions ask whether two frames DIFFER, not
+# whether the mod drew anything, and the two come apart. Run against a Forge build whose region
+# curtain was being culled out of the frame graph - drawing literally nothing in the level - this
+# pass reported ALL VISUAL ASSERTIONS PASSED, and single.png was bare grass. A parked camera
+# still differs frame to frame by more than the threshold, so the difference was never the mod's.
+# The pass is therefore sound as a smoke test and worthless as proof that a thing is on screen:
+# only looking at the captures, or an assertion about the curtain's own colour in a known part of
+# the frame, can tell those apart. See DEVELOPMENT.md on the frame graph for what was culled.
+#
 # The assertion world is SUPERFLAT, deliberately: a uniform ground height makes the fixed camera
 # exact and the frames maximally comparable. The appearance world is generated terrain at a fixed
 # seed, because that is the shape of world players are in, and because a flat world once hid a real
