@@ -68,6 +68,19 @@ is broken, a failure higher up means nothing.
 | 1.21.2 | — | no stable NeoForge exists | | | |
 | 1.21.3 | 21.3.100 | **no** — `NullPointerException: Item id not set` | | | |
 
+**Re-measured after the passes converged.** The five scripts in `testing/` are
+byte-identical on every branch now, so their assertion counts are a property of the
+scripts rather than of this branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14,
+`admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
+
+On this branch, NeoForge 21.0.143 ran 20/20 loading and 14/14 visual, through
+`floor-probe.sh neoforge`. The admin and neighbour passes are not part of that gate;
+they were run on 1.21.5 and 26.3, which are the versions where the changes to them
+could behave differently.
+
+The sentence and table above record the earlier climb, with the pre-convergence scripts,
+and are left as they were measured.
+
 **This branch supports `[1.21,1.21.1]`.**
 
 ### 1.21.2 is not a gap, it is empty
