@@ -1,9 +1,12 @@
 
 # Chunk Connector
 
-For Minecraft 1.21.10 / NeoForge.
+For Minecraft 1.21.10 / NeoForge, Forge and Fabric.
 
-> **This is the 1.21.10 branch.** [`main`](../../tree/main) indexes every supported version.
+> **This is the 1.21.10 multiloader branch**, and the only branch that builds all three loaders,
+> from one set of shared sources. [`1.21.10-neoforge`](../../tree/1.21.10-neoforge) is the
+> NeoForge-only branch for the same Minecraft version; every other branch is NeoForge-only too.
+> [`main`](../../tree/main) indexes every supported version.
 
 Link adjacent chunks together so they load, start running, and stop as one.
 
@@ -80,8 +83,13 @@ A healthy region is a patch of its own colour with a green dot in every chunk, r
 ## Settings
 
 Server-side, in `config/chunkconnector-server.toml` — next to the server jar on a dedicated
-server, or in `.minecraft/config/` in single player. NeoForge also reads a per-world override
-from the world's own `serverconfig/` folder, if you want one world to differ from the rest.
+server, or in `.minecraft/config/` in single player. NeoForge and Forge both also read a per-world
+override from the world's own `serverconfig/` folder, if you want one world to differ from the rest.
+
+**On Fabric it is a different file in a different place.** Fabric has no config system to register
+a spec with, so the mod writes its own `serverconfig/chunkconnector-server.json` inside the world
+folder — JSON rather than TOML, per-world only, with no global default to fall back on. It appears
+the first time a world starts. The option names and defaults in the table below are the same.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
