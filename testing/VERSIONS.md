@@ -75,6 +75,19 @@ nothing — and on this rung the control was not a formality. See "the instrumen
 | 1.21.4 | 21.4.161 | yes, with the item model definition | 9/9 | 7/7 | 14/14 |
 | 1.21.5 | 21.5.101 | **no** — `NoSuchFieldError: POSITION_COLOR_SHADER` | | | |
 
+**Re-measured after the passes converged.** The five scripts in `testing/` are
+byte-identical on every branch now, so their assertion counts are a property of the
+scripts rather than of this branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14,
+`admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
+
+On this branch, NeoForge 21.3.56 ran 20/20 loading and 14/14 visual, through
+`floor-probe.sh neoforge`. The admin and neighbour passes are not part of that gate;
+they were run on 1.21.5 and 26.3, which are the versions where the changes to them
+could behave differently.
+
+The sentence and table above record the earlier climb, with the pre-convergence scripts,
+and are left as they were measured.
+
 **This branch supports `[1.21.3,1.21.4]`.** For 1.21 and 1.21.1 see the `1.21.1-neoforge` branch.
 1.21.2 has no stable NeoForge at all, so the boundary between the two branches is clean.
 
