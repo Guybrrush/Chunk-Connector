@@ -175,6 +175,19 @@ first".
 |---|---|---|---|---|---|
 | 26.2 | 26.2.0.95 | yes | 10/10 | 7/7 | 14/14 |
 
+**Re-measured after the passes converged.** The five scripts in `testing/` are
+byte-identical on every branch now, so their assertion counts are a property of the
+scripts rather than of this branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14,
+`admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
+
+On this branch, NeoForge 26.2.0.57 ran 20/20 loading and 14/14 visual, through
+`floor-probe.sh neoforge`. The admin and neighbour passes are not part of that gate;
+they were run on 1.21.5 and 26.3, which are the versions where the changes to them
+could behave differently.
+
+The sentence and table above record the earlier climb, with the pre-convergence scripts,
+and are left as they were measured.
+
 **This branch supports `[26.2]` exactly, and that is the whole 26.2 line** — every NeoForge 26.2
 build targets Minecraft 26.2, so the pin is not narrower than the evidence.
 
