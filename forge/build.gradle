@@ -45,11 +45,34 @@ sourceSets.main.resources.srcDir '../common/src/main/resources'
 // metadata. Checked on the launched process's own command line, not assumed.
 //
 // Pointing the resources output at the classes directory puts the mods.toml next to the classes,
-// which is what the locator is actually looking for. The built jar is unaffected either way, since
-// the jar task packages sourceSets.main.output and that is the same set of files however many
-// directories they came from - which is also why :forge:build was green the whole time this was
-// broken. A green build is not evidence the mod loads.
+// which is what the locator is actually looking for.
 sourceSets.main.output.resourcesDir = layout.buildDirectory.dir('classes/java/main')
+
+// AND THE PRICE OF THAT IS PAID HERE. Two tasks now declare one directory as their output, and
+// Gradle treats a task's output directory as exclusively its own: when processResources runs it
+// deletes everything in build/classes/java/main it did not produce, which is every class file.
+// compileJava does not do the reverse - it compiles incrementally and leaves foreign files alone -
+// so the damage only ever goes one way.
+//
+// Measured, not reasoned about: `./gradlew :forge:processResources --rerun` on a complete build
+// takes the directory from 49 class files to 0, and `./gradlew :forge:compileJava` with the
+// resources already in place leaves mods.toml and assets/ untouched.
+//
+// The jar task packages sourceSets.main.output, which is now that one directory, so whatever
+// survived is what ships. A run where processResources re-ran and compileJava did not produces a
+// 25KB jar holding mods.toml, the textures and the recipe - and not one class of the mod. It
+// installs, it is recognised, and the mod does nothing. :forge:build is green throughout, because
+// the jar task did exactly what it was asked. This reached a .mrpack.
+//
+// So compileJava must always rewrite its half, and must do it after processResources has cleared
+// the directory. upToDateWhen is not enough on its own: a FROM-CACHE restore clears the output
+// directory before unpacking, which would take the resources with it, so the cache is off for this
+// task too. The cost is a forge recompile on every build, about five seconds.
+tasks.named('compileJava') {
+    mustRunAfter tasks.named('processResources')
+    outputs.upToDateWhen { false }
+    outputs.cacheIf { false }
+}
 
 minecraft {
     mappings channel: 'official', version: minecraft_version
