@@ -120,7 +120,11 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-neighbour') {
 
 Send-Verb 'world ckc-neighbour flat 0' | Out-Null
 Send-Verb 'wait 160' | Out-Null
-Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+# The `gamerule` verb, not `cmd gamerule`: from 26.2 a gamerule is a namespaced registry entry
+# rather than a camelCase key, so the command form fails there while `cmd` still reports success.
+# This pass was the one that got missed when the other three were converted on 26.2 and 26.3, and
+# it had been running with the daylight cycle still going. See loading-pass.ps1.
+Send-Verb 'gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
 # Pinned low, so margin = 4 + PRELOAD_MARGIN(4) = 8 chunks and the whole test fits in a short hop.

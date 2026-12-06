@@ -272,7 +272,11 @@ foreach ($w in @($assertWorld, $lookWorld)) {
 Send-Verb 'window 854 480' | Out-Null
 Send-Verb ('world ' + $assertWorld + ' flat 0') | Out-Null
 "  world ready after $(Wait-ForWorld) ticks"
-Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+# The `gamerule` verb, not `cmd gamerule`: from 26.2 a gamerule is a namespaced registry entry
+# rather than a camelCase key, so the command form fails there while `cmd` still reports success.
+# It matters more here than anywhere else - a running daylight cycle changes the light between two
+# photographs. See loading-pass.ps1 for the whole story.
+Send-Verb 'gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
 Send-Verb 'cmd weather clear' | Out-Null
@@ -427,7 +431,7 @@ for ($i = 0; $i -lt 150 -and -not $title; $i++) {
 }
 Send-Verb ('world ' + $lookWorld + ' normal 12345') | Out-Null
 "  world ready after $(Wait-ForWorld) ticks"
-Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+Send-Verb 'gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
 Send-Verb 'cmd weather clear' | Out-Null
@@ -459,7 +463,7 @@ Send-Verb 'wait 10' -Quiet | Out-Null
 # Close enough that the destination chunks are inside render distance and already generated, high
 # enough to clear a small rise over the 22 blocks travelled. Fall damage off in case the ground
 # drops away instead.
-Send-Verb 'cmd gamerule fallDamage false' -Quiet | Out-Null
+Send-Verb 'gamerule fallDamage false' -Quiet | Out-Null
 Send-Verb ("tp {0} {1} {2} 180 0" -f $px, ($py + 3), ($pz + $EyeBack)) -Quiet | Out-Null
 # WAIT FOR THE LANDING, do not guess at how long it takes.
 #
