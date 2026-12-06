@@ -222,6 +222,17 @@ the mod draws with a pipeline. The split happened to fall between them.
 |---|---|---|---|---|---|
 | 26.3 | 26.3.0.119 | yes | 10/10 | 7/7 | 14/14 |
 
+**Re-measured after the passes converged.** The five scripts in `testing/` are
+byte-identical on every branch now, so their assertion counts are a property of the
+scripts rather than of this branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14,
+`admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
+
+On this branch, NeoForge 26.3.0.76 ran 20/20 loading, 14/14 visual, 15/15 admin and 10/10
+neighbour.
+
+The sentence and table above record the earlier climb, with the pre-convergence scripts,
+and are left as they were measured.
+
 **This branch supports `[26.3]` exactly, and that is the whole 26.3 line** - NeoForge has published
 41 final builds in the 26.3 series, from 26.3.0.76 to 26.3.0.119, and every one of them targets
 Minecraft 26.3, so the pin is not narrower than the evidence.
