@@ -169,7 +169,13 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-admin') {
 $removed = @()
 foreach ($name in @('chunkconnector-server.toml', 'chunkconnector-synced.toml')) {
     $conf = Join-Path $RunDir "config\$name"
-    if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq $name) {
+    # A throw, not a skip: folded into the existence test this could never fail, so it protected
+    # nothing. A path edited into something that does not end in the name being deleted is a bug
+    # in this script, and it should stop rather than quietly decline to clean up.
+    if ((Split-Path $conf -Leaf) -ne $name) {
+        throw "config reset is aimed at the wrong file: $conf"
+    }
+    if (Test-Path $conf) {
         Remove-Item $conf -Force
         $removed += $name
     }
