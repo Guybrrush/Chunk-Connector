@@ -130,6 +130,17 @@ instrument broke first".
 | 1.21.10 | 21.10.64 | yes | 9/9 | 8/8 | 14/14 |
 | 1.21.11 | 21.11.48 | — | | | | 37 compile errors, see below |
 
+**Re-measured after the passes converged.** The five scripts in `testing/` are byte-identical on
+every branch now, so their assertion counts are a property of the scripts rather than of this
+branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14, `admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
+
+This branch is the only one with three loaders, and all three ran green at their floors: NeoForge
+21.10.63, Forge 60.0.19 and Fabric API 0.137.0, each 20/20 loading and 14/14 visual, through
+`floor-probe.sh all:1.21.10-multiloader`.
+
+The sentence and table above record the earlier climb, with the pre-convergence scripts, and are
+left as they were measured.
+
 **This branch supports `[1.21.10]` exactly, and the boundary is clean on both sides.** NeoForge
 shipped no stable 1.21.9 — its release lines run 21.5, 21.8, 21.10, 21.11 — so there is no
 version between this branch and `1.21.8-neoforge` to argue about. The same thing happened at
