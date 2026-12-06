@@ -450,9 +450,31 @@ Wait-ForTitle
 # check in this section would also pass if the region had never left RAM - the integrated server
 # is the same process, and a store that was never written but also never dropped looks identical
 # from the inside. This one cannot be satisfied that way.
-$dat = Join-Path $RunDir 'saves\ckc-loading\data\chunkconnector_regions.dat'
+#
+# TWO LAYOUTS, AND NEITHER MOVE WAS THE MOD'S DOING:
+#
+#   1.21.1 .. 1.21.11   <save>/data/chunkconnector_regions.dat
+#   26.1 onward         <save>/dimensions/minecraft/overworld/data/chunkconnector/regions.dat
+#
+# 26.1 turned the SavedData id from a String into an Identifier, and the storage resolves it as
+# `id.withSuffix(".dat").resolveAgainst(<dimension>/data)` - so the id became a directory plus a
+# file name rather than a file name. Vanilla moved with it: chunk_tickets.dat is now
+# data/minecraft/chunk_tickets.dat. The per-dimension folders were renamed in the same release,
+# DIM-1 becoming dimensions/minecraft/the_nether.
+#
+# Both spellings are listed in full and the first that exists is used. Taken from listing the save
+# trees of real runs on 1.21.1, 1.21.10 and 26.3, not from reading the API - this assertion
+# hardcoded the first layout and reported the mod had saved nothing on all three 26.x branches,
+# while the reload assertions below it passed on those same runs and proved it had.
+$save = Join-Path $RunDir 'saves\ckc-loading'
+$datCandidates = @(
+    (Join-Path $save 'data\chunkconnector_regions.dat'),
+    (Join-Path $save 'dimensions\minecraft\overworld\data\chunkconnector\regions.dat')
+)
+$dat = $datCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 Check 'the region was written to disk when the world closed' `
-    (Test-Path $dat) "nothing at $dat"
+    ($null -ne $dat) ("none of these exist: " + ($datCandidates -join '  |  '))
+if ($dat) { "  store on disk: $($dat.Substring($save.Length + 1))" }
 
 # AND IT HAS A REGION IN IT, measured against a file guaranteed to be empty rather than against a
 # number. The store is per dimension, and the same codec writes one for the nether during the same
@@ -462,12 +484,39 @@ Check 'the region was written to disk when the world closed' `
 #
 # A literal byte count would be a hostage to the codec and to every future field. This baseline is
 # written by the same version of the same mod, in the same run, seconds apart.
-$empty = Join-Path $RunDir 'saves\ckc-loading\DIM-1\data\chunkconnector_regions.dat'
-$datSize = if (Test-Path $dat) { (Get-Item $dat).Length } else { 0 }
-$emptySize = if (Test-Path $empty) { (Get-Item $empty).Length } else { 0 }
-Check 'what landed on disk is a region and not an empty store' `
-    ($emptySize -gt 0 -and $datSize -gt $emptySize) `
-    ("overworld=$datSize bytes, the nether's empty store=$emptySize bytes")
+#
+# EXCEPT ON 1.21.1, WHICH WRITES NO SUCH SIBLING. 1.21.3 does, from identical registration and
+# identical call sites in the mod - both reach every dimension through getAllLevels - so the
+# difference is in the game's own handling of a store that was created and never modified, not in
+# anything this mod does. Not chased further than that, because it is the baseline that is
+# missing, not the region: 1.21.1 wrote the overworld's 146 bytes exactly like every other version.
+#
+# So when there is no sibling to calibrate against, fall back to the size an empty SavedData
+# envelope actually has. 48 bytes, measured in three save trees rather than chosen: on 1.21.1
+# (neoforge_data_attachments.dat, in all three dimensions), on 1.21.10 (this store's own nether
+# copy, on all three loaders) and on 26.3 (its nether copy, and vanilla's chunk_tickets). The run
+# says which of the two checks it used, because "passed" means a different thing in each.
+$emptyCandidates = @(
+    (Join-Path $save 'DIM-1\data\chunkconnector_regions.dat'),
+    (Join-Path $save 'DIM1\data\chunkconnector_regions.dat'),
+    (Join-Path $save 'dimensions\minecraft\the_nether\data\chunkconnector\regions.dat'),
+    (Join-Path $save 'dimensions\minecraft\the_end\data\chunkconnector\regions.dat')
+)
+$datSize = if ($dat) { (Get-Item $dat).Length } else { 0 }
+$empty = $emptyCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($empty) {
+    $emptySize = (Get-Item $empty).Length
+    $sizeOk = ($emptySize -gt 0 -and $datSize -gt $emptySize)
+    $sizeWhy = "overworld=$datSize bytes, an empty store from the same run=$emptySize bytes " +
+        "($($empty.Substring($save.Length + 1)))"
+} else {
+    $emptySize = 48
+    $sizeOk = ($datSize -gt $emptySize)
+    $sizeWhy = "overworld=$datSize bytes, no sibling store in this save, so the measured " +
+        "$emptySize-byte empty envelope was used instead"
+}
+"  empty-store baseline: $(if ($empty) { 'measured in this run' } else { 'the 48-byte envelope' })"
+Check 'what landed on disk is a region and not an empty store' $sizeOk $sizeWhy
 
 Send-Verb 'world ckc-loading flat 0' | Out-Null
 # WRAPPED, because "the world will not open a second time" is the single most likely way this
