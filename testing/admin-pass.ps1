@@ -160,24 +160,36 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-admin') {
 # In a real install this happens once, on upgrade, and NeoForge keeps the values it can. Here it
 # is pure cross-version noise, so the fix belongs at the source. Only this mod's own file, by
 # exact name, and only with no world loaded - the server config is read when the world opens.
-$conf = Join-Path $RunDir 'config\chunkconnector-synced.toml'
-if ((Split-Path $conf -Leaf) -ne 'chunkconnector-synced.toml') {
-    throw "config reset is aimed at the wrong file: $conf"
+#
+# TWO NAMES, because 26.3 renamed ModConfig.Type SERVER to SYNCED and the file followed it:
+# chunkconnector-server.toml through 26.2, chunkconnector-synced.toml from 26.3. Both are named
+# in full rather than found by a glob - a glob in a config directory is how a cleanup step ends
+# up deleting somebody else's file - and it reports when it removed nothing, because a cleanup
+# that cannot say so is indistinguishable from one that works.
+$removed = @()
+foreach ($name in @('chunkconnector-server.toml', 'chunkconnector-synced.toml')) {
+    $conf = Join-Path $RunDir "config\$name"
+    # A throw, not a skip: folded into the existence test this could never fail, so it protected
+    # nothing. A path edited into something that does not end in the name being deleted is a bug
+    # in this script, and it should stop rather than quietly decline to clean up.
+    if ((Split-Path $conf -Leaf) -ne $name) {
+        throw "config reset is aimed at the wrong file: $conf"
+    }
+    if (Test-Path $conf) {
+        Remove-Item $conf -Force
+        $removed += $name
+    }
 }
-if (Test-Path $conf) {
-    Remove-Item $conf -Force
-    '  removed the previous run''s config'
-} else {
-    # Say so. This file was chunkconnector-server.toml until 26.3 renamed ModConfig.Type SERVER
-    # to SYNCED, and the step went on matching nothing without a word. A cleanup that cannot
-    # report doing nothing is indistinguishable from one that works.
-    '  no previous config to remove'
-}
+if ($removed.Count) { "  removed the previous run's config ($($removed -join ', '))" }
+else { '  no previous config to remove' }
 
 # A known window, because every coordinate below is derived from it.
 Send-Verb 'window 854 480' | Out-Null
 Send-Verb 'world ckc-admin flat 0' | Out-Null
 Send-Verb 'wait 160' | Out-Null
+# The `gamerule` verb, not `cmd gamerule`: from 26.2 a gamerule is a namespaced registry entry
+# rather than a camelCase key, so the command form fails there while `cmd` still reports success.
+# See loading-pass.ps1 for the whole story.
 Send-Verb 'gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
 Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
