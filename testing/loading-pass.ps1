@@ -223,14 +223,35 @@ if ((Test-Path $save) -and (Split-Path $save -Leaf) -eq 'ckc-loading') {
 # In a real install this happens once, on upgrade, and NeoForge keeps the values it can. Here it
 # is pure cross-version noise, so the fix belongs at the source. Only this mod's own file, by
 # exact name, and only with no world loaded - the server config is read when the world opens.
-$conf = Join-Path $RunDir 'config\chunkconnector-server.toml'
-if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq 'chunkconnector-server.toml') {
-    Remove-Item $conf -Force
-    '  removed the previous run''s config'
+#
+# TWO NAMES, because 26.3 renamed ModConfig.Type SERVER to SYNCED and the file followed it:
+# chunkconnector-server.toml through 26.2, chunkconnector-synced.toml from 26.3. One pass has to
+# run on both, so both are named in full rather than found by a glob - a glob in a config
+# directory is how a cleanup step ends up deleting somebody else's file.
+#
+# AND IT SAYS SO WHEN IT REMOVES NOTHING. On 26.3 this step went on looking for the old name,
+# matched nothing, and reported nothing: a cleanup that cannot report doing nothing is
+# indistinguishable from one that works.
+$removed = @()
+foreach ($name in @('chunkconnector-server.toml', 'chunkconnector-synced.toml')) {
+    $conf = Join-Path $RunDir "config\$name"
+    if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq $name) {
+        Remove-Item $conf -Force
+        $removed += $name
+    }
 }
+if ($removed.Count) { "  removed the previous run's config ($($removed -join ', '))" }
+else { '  no previous config to remove' }
 Send-Verb 'world ckc-loading flat 0' | Out-Null
 "  world ready after $(Wait-ForWorld) ticks"
-Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
+# THE `gamerule` VERB, NOT `cmd gamerule`, and this is the one command in these passes that gets
+# its own verb. At 26.2 every gamerule stopped being a camelCase string key and became a
+# namespaced registry entry, so `/gamerule doDaylightCycle false` answers "Incorrect argument for
+# command" from 26.2 on. `cmd` reports that the command was SENT, not that it worked, so the pass
+# ran with the daylight cycle still going and nothing said a word - the same silent-success shape
+# as the simdistance default below. The harness verb takes the legacy name on any version and
+# translates it where it has to, so one line is correct on all of them.
+Send-Verb 'gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
 # BOTH DISTANCES PINNED LOW, so a region can be left behind in one short hop rather than a long
@@ -282,7 +303,8 @@ Check 'the Connector is in hand before anything is linked' `
 
 # Did the mod's own resources and data actually load?
 #
-# ADDED BECAUSE THE LOOP PASSED A BUILD THAT COULD NOT BE PLAYED. On 1.21.3 the crafting recipe
+# ADDED BECAUSE THE LOOP PASSED A BUILD THAT COULD NOT BE PLAYED. Found on the 1.21.3 branch and
+# carried to every other one, since nothing about the hole is version specific. On 1.21.3 the recipe
 # failed to parse for an entire climb without a single assertion noticing, because every pass
 # here gives itself the Connector instead of crafting one. On 1.21.4 the item had no model at
 # all and rendered as the magenta missing-texture cube, and the visual pass still passed: it
