@@ -102,6 +102,22 @@ nothing — and on this rung the control was not a formality. See "the instrumen
 | 1.21.5 | 21.5.101 | yes | 9/9 | 7/7 | 14/14 |
 | 1.21.8 | 21.8.57 | **no** — `RenderLevelStageEvent` is abstract now | | | |
 
+**Re-measured after the passes converged.** The five scripts in `testing/` are
+byte-identical on every branch now, so their assertion counts are a property of the
+scripts rather than of this branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14,
+`admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
+
+On this branch, NeoForge 21.5.79 ran 20/20 loading, 14/14 visual, 15/15 admin and 10/10
+neighbour.
+
+The floor probe skips this branch: its table probes 21.5.74 while the branch floors at
+`[21.5.79,)`, and a build below an existing floor is refused by the loader rather than
+by the API, so probing it would measure the floor instead of the mod. These four runs
+were driven by hand at 21.5.79 for that reason.
+
+The sentence and table above record the earlier climb, with the pre-convergence scripts,
+and are left as they were measured.
+
 **This branch supports `[1.21.5]` exactly, and the boundary is clean on both sides.** NeoForge
 never shipped a stable 1.21.6 or 1.21.7 — the release lines go 21.5 straight to 21.8 — so there
 is no version between this branch and the next one to argue about. The same thing happened at
