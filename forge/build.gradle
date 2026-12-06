@@ -14,8 +14,15 @@ plugins {
 version = mod_version
 group = mod_group_id
 
+// NAMED FOR ITS LOADER, because three modules building `chunkconnector-0.1.0.jar` is one name for
+// three different artifacts. They cannot sit in a directory together, a download gets whichever
+// arrived last.
+//
+// Version-Runner's modjar.sh globs `chunkconnector-*.jar` per module directory, so it reads these
+// names unchanged. make-instances.sh stages one pack per loader and copies the jar in under its
+// own name, so the packs were never what forced this - each of them only ever held one.
 base {
-    archivesName = mod_id
+    archivesName = "${mod_id}-forge"
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)

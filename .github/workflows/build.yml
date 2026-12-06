@@ -53,11 +53,19 @@ jobs:
           echo "::error::dependency resolution still failing after 3 attempts"
           exit 1
 
-      # Lets a jar be downloaded from any run, and fails loudly if the build somehow
-      # reported success without producing one.
-      - name: Upload jar
+      # ONE JAR PER LOADER, FROM THE MODULES THAT ACTUALLY BUILD THEM. This pointed at
+      # `build/libs/*.jar`, which is the ROOT project - and the root of a multiloader branch
+      # builds nothing at all (`tasks.named('jar') { enabled = false }`). On a fresh checkout that
+      # directory does not exist, so `if-no-files-found: error` would have failed every run on
+      # this branch from the first push. Locally it was worse than that: a stale jar from before
+      # the multiloader conversion was still sitting there, so the step would have found one and
+      # uploaded the wrong artifact without a word.
+      - name: Upload jars
         uses: actions/upload-artifact@v7
         with:
           name: chunkconnector
-          path: build/libs/*.jar
+          path: |
+            neoforge/build/libs/*.jar
+            forge/build/libs/*.jar
+            fabric/build/libs/*.jar
           if-no-files-found: error
