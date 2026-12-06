@@ -81,6 +81,7 @@ function Region-Counts {
 # One cell of the printed grid, by chunk coordinate.
 function Grid-State {
     param([string[]] $Lines, [int] $ChunkX, [int] $ChunkZ)
+    if (-not $Lines) { return $null }
     $header = $Lines | Where-Object { $_ -match 'inspect centre=' } | Select-Object -First 1
     $h = [regex]::Match($header, 'centre=(-?\d+),(-?\d+) .*radius=(\d+)')
     if (-not $h.Success) { return $null }
@@ -92,6 +93,97 @@ function Grid-State {
     $column = $ChunkX - ($centreX - $radius)
     if ($column -lt 0 -or $column -ge $cells.Length) { return $null }
     return $cells[$column]
+}
+
+# How many regions the dimension holds, from the "region 1/N" lines. Zero when inspect says
+# there are none, which is a real answer rather than a parse failure.
+function Region-Total {
+    param([string[]] $Lines)
+    $line = $Lines | Where-Object { $_ -match 'region \d+/\d+' } | Select-Object -First 1
+    if (-not $line) { return 0 }
+    return [int] ([regex]::Match($line, 'region \d+/(\d+)')).Groups[1].Value
+}
+
+# WAIT FOR THE TITLE SCREEN, and do it by the clock rather than by ticking.
+#
+# `leave` schedules the disconnect and answers immediately. The disconnect itself saves the world
+# and halts the integrated server, which takes however long it takes. A fixed `wait` here deleted
+# the save folder mid-save on the first attempt and wedged the client thread hard enough that it
+# had to be killed from outside.
+#
+# `wait` is no good for this either: it runs on the client thread, which is the thread doing the
+# shutting down. Wall-clock polling of `status` is the only honest way to know the world has gone.
+#
+# Both conditions matter. A client that is still booting has no level either, so `level=none`
+# alone is satisfied by the Mojang splash; the overlay is what is actually in the way.
+function Wait-ForTitle {
+    for ($i = 0; $i -lt 150; $i++) {
+        Start-Sleep -Milliseconds 700
+        $s = Send-Verb 'status' -Quiet
+        if ($s -match 'level=none' -and $s -match 'overlay=none') {
+            '  back at the title screen'
+            return
+        }
+    }
+    throw 'client never came back to the title screen after leave'
+}
+
+# WAIT FOR THE WORLD, do not guess at how long it takes.
+#
+# This was `wait 160`, which is a guess about a machine. Opening a world that already exists on
+# disk is slower than creating an empty one, and a busy machine is slower than an idle one. The
+# visual pass learned this the expensive way: when its guess ran short the very next verb got
+# `ERR no player - not in a world` and the pass died at the point where it was about to measure
+# the thing it exists to measure.
+#
+# The player appearing in `status` is the world being ready, by definition, and it is what every
+# verb afterwards actually depends on.
+function Wait-ForWorld {
+    param([int] $MaxTicks = 1200)
+    $waited = 0
+    while ($waited -lt $MaxTicks) {
+        Send-Verb 'wait 20' -Quiet | Out-Null
+        $waited += 20
+        $s = Send-Verb 'status' -Quiet
+        if ($s -match 'level=minecraft:' -and $s -match ' x=-?[\d.]+') { return $waited }
+    }
+    throw "world never finished loading: no player after $MaxTicks ticks"
+}
+
+# Every ERROR or WARN in the game log that names this mod, optionally only those past a line
+# already seen. Read twice: once after startup, and once after the world is reopened, which is
+# when a persistence fault announces itself.
+#
+# Deliberately broad - any ERROR or WARN naming this mod. A narrower pattern would have to predict
+# the next format change's wording, which is precisely what cannot be predicted.
+#
+# WITH EXACTLY ONE EXCLUSION BEYOND THE BANNER, and it is a loader difference rather than a
+# judgement call. Forge keeps the server config inside the world, at
+# <world>/serverconfig/chunkconnector-server.toml, and this pass deletes the world every run - so
+# Forge writes that file from the spec on every single run and says so at WARN:
+#
+#     [ForgeConfigSpec/CORE]: Configuration file .\saves\ckc-loading\serverconfig\
+#     chunkconnector-server.toml is not correct. Correcting
+#
+# "Correcting" there means "creating", which is why it cannot be fixed at the source the way the
+# NeoForge config noise can: there is no stale file to remove, and the world has to exist before
+# the directory does. A warning that fires on every run regardless of what the mod does carries no
+# information, and leaving it in would mean this assertion could never pass on Forge.
+#
+# The exclusion is kept as narrow as the message allows - that logger, that wording, this mod's own
+# file - so a different config complaint, including one about a value rather than the file, still
+# fails. What it gives up is the case where one of the mod's own defaults fails its own validator,
+# which produces this same line; the written file was read back by hand once and matched the
+# declared defaults exactly, and asserting that properly belongs in a config pass.
+function Get-ModComplaints {
+    param([string] $Log, [int] $From = 0)
+    if (-not (Test-Path $Log)) { return @() }
+    return @(Select-String -Path $Log -Pattern '(ERROR|WARN).*chunkconnector' |
+        Where-Object { $_.LineNumber -gt $From } |
+        Where-Object { $_.Line -notmatch 'Chunk Connector 0' } |
+        Where-Object { $_.Line -notmatch 'ForgeConfigSpec.*chunkconnector-server\.toml is not correct\. Correcting' } |
+        ForEach-Object { ($_.Line -replace '^\[[^\]]*\]\s*', '') } |
+        Select-Object -Unique)
 }
 
 # ---------------------------------------------------------------- setup
@@ -109,21 +201,7 @@ Send-Verb 'ping' | Out-Null
 # harmlessly when there is nothing to leave.
 Send-Verb 'leave' | Out-Null
 
-# Waited for, not guessed at. `leave` schedules the disconnect and answers immediately, and the
-# disconnect itself saves the world and halts the integrated server - which takes however long it
-# takes. A fixed `wait` here deleted the save folder mid-save on the first attempt and wedged the
-# client thread hard enough that it had to be killed from outside.
-#
-# `wait` is no good for this either: it runs on the client thread, which is the thread doing the
-# shutting down. Wall-clock polling of `status` is the only honest way to know the world has gone.
-$title = $false
-for ($i = 0; $i -lt 150 -and -not $title; $i++) {
-    Start-Sleep -Milliseconds 700
-    $s = Send-Verb 'status' -Quiet
-    if ($s -match 'level=none' -and $s -match 'overlay=none') { $title = $true }
-}
-if (-not $title) { throw 'client never came back to the title screen after leave' }
-'  back at the title screen'
+Wait-ForTitle
 
 # A fresh world, or the regions built by the last run are still here and every count is wrong.
 # Safe now and only now, with the world closed. Only ever this script's own world, by exact name.
@@ -151,7 +229,7 @@ if ((Test-Path $conf) -and (Split-Path $conf -Leaf) -eq 'chunkconnector-server.t
     '  removed the previous run''s config'
 }
 Send-Verb 'world ckc-loading flat 0' | Out-Null
-Send-Verb 'wait 160' | Out-Null
+"  world ready after $(Wait-ForWorld) ticks"
 Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
@@ -188,36 +266,10 @@ Check 'the Connector is in hand before anything is linked' `
 # failure, drops the thing, and carries on. That makes the log the only place the truth is
 # written down.
 #
-# Deliberately broad - any ERROR or WARN naming this mod. A narrower pattern would have to
-# predict the next format change's wording, which is precisely what cannot be predicted.
-#
-# WITH EXACTLY ONE EXCLUSION BEYOND THE BANNER, and it is a loader difference rather than a
-# judgement call. Forge keeps the server config inside the world, at
-# <world>/serverconfig/chunkconnector-server.toml, and this pass deletes the world every run - so
-# Forge writes that file from the spec on every single run and says so at WARN:
-#
-#     [ForgeConfigSpec/CORE]: Configuration file .\saves\ckc-loading\serverconfig\
-#     chunkconnector-server.toml is not correct. Correcting
-#
-# "Correcting" there means "creating", which is why it cannot be fixed at the source the way the
-# NeoForge noise above can: there is no stale file to remove, and the world has to exist before
-# the directory does. A warning that fires on every run regardless of what the mod does carries
-# no information, and leaving it in would mean this assertion could never pass on Forge.
-#
-# The exclusion is kept as narrow as the message allows - that logger, that wording, this mod's
-# own file - so a different config complaint, including one about a value rather than the file,
-# still fails. What it gives up is the case where one of the mod's own defaults fails its own
-# validator, which produces this same line; the written file was read back by hand once and
-# matched the declared defaults exactly, and asserting that properly belongs in a config pass.
+# How the pattern is drawn, and the one exclusion it carries, are written up at
+# Get-ModComplaints, which reads the log here and again after the world is reopened.
 $log = Join-Path $RunDir 'logs/latest.log'
-$complaints = @()
-if (Test-Path $log) {
-    $complaints = Select-String -Path $log -Pattern '(ERROR|WARN).*chunkconnector' |
-        Where-Object { $_.Line -notmatch 'Chunk Connector 0' } |
-        Where-Object { $_.Line -notmatch 'ForgeConfigSpec.*chunkconnector-server\.toml is not correct\. Correcting' } |
-        ForEach-Object { ($_.Line -replace '^\[[^\]]*\]\s*', '') } |
-        Select-Object -Unique
-}
+$complaints = Get-ModComplaints $log
 Check 'the mod loaded its own resources and data without complaint' `
     ($complaints.Count -eq 0) ("first: " + ($complaints | Select-Object -First 1))
 
@@ -304,6 +356,123 @@ Check 'the region itself survived being disabled' `
     ($counts -and $counts.Chunks -eq $built) `
     ("chunks=" + $counts.Chunks + ", was " + $built)
 Send-Verb 'cmd ckc regions enable' | Out-Null
+Send-Verb 'wait 20' | Out-Null
+
+'--- 5. closed and reopened: the region is still there ------------'
+#
+# THE THING EVERY ASSERTION ABOVE TAKES FOR GRANTED. All four scenarios question a region inside
+# the session that built it - a region that has only ever existed in memory. The mod's promise is
+# longer than a session: chunks stay linked until somebody unlinks them.
+#
+# Nothing checked that until now, and the code it rests on is the kind that fails quietly.
+# RegionStore is SavedData with a codec: the write goes through toList, the read through fromList
+# and addRegion, and nothing in the first four scenarios exercises either. A codec that encodes
+# the regions to nothing, or decodes them into a store whose chunk index is empty, leaves all 29
+# assertions above green, because not one of them closes the world.
+#
+# Measured rather than assumed, with the store on disk tampered with between the close and the
+# reopen: moved aside, the reopened world reports "no regions in this dimension"; filled with
+# rubbish, it reports the same and the game logs `Error loading saved data:
+# SavedDataType[chunkconnector_regions] ... Invalid tag id: 90`. So this scenario really does read
+# what landed on disk, and nothing in the mod is holding the region across the close.
+#
+# WHAT IT STILL DOES NOT COVER, because one reload cannot: a mutation that forgets setDirty() on a
+# store that was READ from disk rather than created. A new store is marked dirty by
+# DimensionDataStorage.set the moment computeIfAbsent builds it, so the first session saves
+# whatever it holds either way. Catching that needs a third session - open, edit, close, reopen -
+# and this stops at the second.
+#
+# So close it, look on disk, open it again, and put the same questions to the region that comes
+# back. Last on purpose: it is the only scenario here that cannot be undone.
+# Where the log stands now, so the reload can be judged on what it adds rather than on
+# everything the session has ever said.
+$logMark = if (Test-Path $log) { (Get-Content $log).Count } else { 0 }
+Send-Verb 'leave' | Out-Null
+Wait-ForTitle
+
+# ON DISK, which is the assertion that distinguishes "saved" from "still in memory". Every other
+# check in this section would also pass if the region had never left RAM - the integrated server
+# is the same process, and a store that was never written but also never dropped looks identical
+# from the inside. This one cannot be satisfied that way.
+$dat = Join-Path $RunDir 'saves\ckc-loading\data\chunkconnector_regions.dat'
+Check 'the region was written to disk when the world closed' `
+    (Test-Path $dat) "nothing at $dat"
+
+# AND IT HAS A REGION IN IT, measured against a file guaranteed to be empty rather than against a
+# number. The store is per dimension, and the same codec writes one for the nether during the same
+# run - a dimension this pass never visits and never links anything in. So the overworld's copy
+# must be the larger of the two. Measured while writing this: 146 bytes against 48 on NeoForge,
+# 145/48 on Forge, 147/48 on Fabric, the few bytes of spread being the owner's name.
+#
+# A literal byte count would be a hostage to the codec and to every future field. This baseline is
+# written by the same version of the same mod, in the same run, seconds apart.
+$empty = Join-Path $RunDir 'saves\ckc-loading\DIM-1\data\chunkconnector_regions.dat'
+$datSize = if (Test-Path $dat) { (Get-Item $dat).Length } else { 0 }
+$emptySize = if (Test-Path $empty) { (Get-Item $empty).Length } else { 0 }
+Check 'what landed on disk is a region and not an empty store' `
+    ($emptySize -gt 0 -and $datSize -gt $emptySize) `
+    ("overworld=$datSize bytes, the nether's empty store=$emptySize bytes")
+
+Send-Verb 'world ckc-loading flat 0' | Out-Null
+# WRAPPED, because "the world will not open a second time" is the single most likely way this
+# scenario fails, and it deserves a named assertion rather than a stack trace. The bug that
+# prompted all of this - a null dataFixType on a SavedDataType - throws inside the world load
+# itself: the save opens once and refuses forever after. A pass that died here with a PowerShell
+# exception would still be caught by the gate, which only looks for the closing line, but whoever
+# read the output would have to work out what happened.
+$reopened = $true
+try { "  world ready after $(Wait-ForWorld) ticks" }
+catch { $reopened = $false; "  " + $_.Exception.Message }
+Check 'the world opens a second time at all' `
+    $reopened 'the client never got back into the world after reopening the save'
+
+# Read from wherever the reopened world put the player, which is a hundred chunks from the region
+# either way - the position it was left at, or world spawn. The region lines inspect prints cover
+# every region in the dimension, not only those inside the grid, so this does not depend on which.
+$lines = Get-Inspect
+$total = Region-Total $lines
+$counts = Region-Counts $lines
+Check 'exactly one region came back - not none, and not two' `
+    ($total -eq 1) "regions=$total"
+Check "the reloaded region still has all $built chunks" `
+    ($counts -and $counts.Chunks -eq $built) `
+    ("chunks=" + $(if ($counts) { $counts.Chunks } else { 'no region at all' }))
+Check 'the reloaded region is asleep while nobody is near it' `
+    ($counts -and $counts.Unloaded -eq $counts.Chunks) `
+    ("unloaded=" + $(if ($counts) { "$($counts.Unloaded) of $($counts.Chunks)" } else { "no region at all" }))
+
+# Back to the near end of the line, and the same precondition as before the reload, re-checked
+# rather than carried over. Simulation distance is a client option that survives in options.txt,
+# but the server is told about it afresh on every join, and both claims below are about a chunk
+# being held by the region rather than by the player.
+Send-Verb ("tp {0} -60 {1} 0 0" -f $homeX, $homeZ) -Quiet | Out-Null
+Send-Verb 'wait 140' | Out-Null
+$lines = Get-Inspect 8
+$counts = Region-Counts $lines
+$farFromPlayer = Grid-State $lines 106 (100 + $length - 1)
+Check 'simulation distance is still low after the reload' `
+    ($farFromPlayer -ne 'E') `
+    ("a chunk 6 out reads '" + $farFromPlayer + "' - the player is loading everything")
+Check 'the reloaded region holds its members up again' `
+    ($counts -and $counts.Entity -eq $counts.Chunks) `
+    ("entity=" + $(if ($counts) { "$($counts.Entity) of $($counts.Chunks)" } else { "no region at all" }))
+# The far end of the line, five chunks out - past a simulation distance of 4, so nothing but the
+# region can be holding it. A region that came back at the wrong coordinates, or came back as a
+# set of chunks near the player, fails here while passing every count above.
+$farMember = Grid-State $lines 100 (100 + $length - 1)
+Check 'the reloaded region is at the same coordinates it was built at' `
+    ($farMember -eq 'E') `
+    ("the chunk at (100," + (100 + $length - 1) + ") reads '" + $farMember + "', expected E")
+
+# AND THE LOG, read again from where it stood before the world closed. This is the assertion that
+# catches the quiet version of the failure. Minecraft wraps the whole saved-data read in
+# `catch (Exception)`, logs it, and hands back null - so a store that cannot be parsed does not
+# crash the game, it comes back EMPTY. The counts above catch that too, but only when the loss is
+# total; a fault that drops some members, or one in a dimension this pass never visits, leaves the
+# counts looking right and the log saying otherwise.
+$reloadComplaints = Get-ModComplaints $log $logMark
+Check 'reopening the world logged nothing about this mod' `
+    ($reloadComplaints.Count -eq 0) ("first: " + ($reloadComplaints | Select-Object -First 1))
 
 ''
 if ($script:Failures -eq 0) { 'ALL ASSERTIONS PASSED' } else { ("FAILURES: " + $script:Failures) }

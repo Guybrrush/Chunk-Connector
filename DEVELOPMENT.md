@@ -443,7 +443,7 @@ keep a flow in hand the whole way down.
 A three-line adapter in the Forge module fixes it, and keeps `common/` from having to know which
 loader is fussier about buffer types.
 
-### The null datafix type is a NeoForge-only licence
+### The null datafix type, and a claim that did not survive being measured
 
 The most consequential thing found while writing this module, and the one most likely to have
 shipped broken.
@@ -453,21 +453,40 @@ shipped broken.
 was passing null. Forge's copy of `SavedDataType` is plain vanilla: no `@Nullable`, no
 three-argument constructor.
 
-Passing null there still COMPILES. It also still WORKS, on a fresh world, because
-`DimensionDataStorage` only dereferences the type inside `if (Files.exists(path))`. It throws the
-SECOND time the world is loaded. Every pass in `testing/` creates its world from scratch, so the
-whole suite would have been green on a build that breaks the moment a player reopens their save.
+Passing null there still COMPILES. The claim this section used to make is that it then throws the
+SECOND time the world is loaded, since `DimensionDataStorage` only dereferences the type inside
+`if (Files.exists(path))`. THAT WAS NEVER MEASURED, AND WHEN IT FINALLY WAS IT DID NOT REPRODUCE.
+Builds binding null were put through the loading pass on Forge 60.1.18 and on Fabric, reload
+scenario included; both reopened the save, read the region back with all six chunks, and logged
+nothing.
 
-Forge and Fabric therefore bind a real type, and the choice is measured rather than picked:
+On Forge the reason is in the patched source: `DimensionDataStorage.readTagFromDisk` carries an
+explicit null branch, commented "Forge: Allow the data fixer to be null, leaving the modder
+responsible for keeping track of their own data formats". Forge grants the same licence NeoForge
+does, one class further down. On Fabric there is no such branch - `readTagFromDisk` calls
+`DataFixTypes.update` on that argument with nothing in between, which should throw on a null
+receiver, and it did not. That is recorded here as an observation, not as a mechanism.
+
+Forge and Fabric bind a real type anyway, and the choice is measured rather than picked:
 `SAVED_DATA_RANDOM_SEQUENCES`, `SAVED_DATA_FORCED_CHUNKS` and `SAVED_DATA_MAP_DATA` have no fixes
 registered against them in `DataFixers`, where `SAVED_DATA_SCOREBOARD` has five. Binding one of the
-empty ones hands DFU a real type and gives it nothing to apply to this mod's NBT, which is the
-behaviour null was standing in for.
+empty ones hands DFU a real type and gives it nothing to apply to this mod's NBT. Vanilla's
+signature does not say `@Nullable`, and Forge's licence is a patch that could go away - so this is
+cheap insurance rather than a fix for a fault anyone has seen.
 
-THE TEST GAP IS THE REAL LESSON. A second-load assertion belongs in the loading pass - open the
-world, build a region, leave, reopen, and check the region is still there. Nothing in the suite
-reopens a world, so an entire class of persistence fault is currently invisible on every loader,
-NeoForge included.
+THE TEST GAP WAS THE REAL LESSON, AND IT IS NOW CLOSED. `testing/loading-pass.ps1` scenario 5
+leaves the world, looks for the store on disk, reopens the same save, and puts the questions
+scenarios 1 and 2 ask to the region that comes back: one region, all six chunks, asleep with
+nobody near it, every member entity-ticking again from the near end, the far end still five chunks
+out where it was built, and nothing new in the log. Ten assertions, taking the pass from nine to
+nineteen.
+
+It was proved by breaking the mod rather than by passing. A build whose codec encodes the regions
+to nothing - `toList()` returning `List.of()` - keeps every assertion above it green and fails six
+of scenario 5's, starting with the one that compares the size of the store on disk against the
+empty store the same run writes for the nether: 48 bytes against 48. The store was also moved
+aside and filled with rubbish between the close and the reopen, which is how the scenario was
+confirmed to read what is on disk rather than anything the process still holds.
 
 ### A green build is not evidence the mod loads
 
