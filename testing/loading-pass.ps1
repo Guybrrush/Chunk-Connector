@@ -258,7 +258,17 @@ Send-Verb 'opt pauseonlostfocus false' | Out-Null
 # reports success while changing nothing. The first run of this pass set /dh simdistance 4,
 # believed it, and read a 17x17 grid of solid entity-ticking - the player's own loading, measured
 # and mistaken for the region's border.
-Send-Verb 'opt simdistance 5' | Out-Null
+#
+# AND THE REPLY IS CHECKED, because this same mistake happened twice - once at /dh above, once at
+# the option's own minimum - and the second one went unnoticed for four versions. The harness now
+# reports what the option actually holds and marks a refusal, so a version that moves this minimum
+# again fails here instead of silently widening the test. Carried back from the branches that were
+# already doing it: 1.21.11 and the three 26.x lines had this guard and not the reload scenario,
+# this branch had the reload scenario and not the guard, and a copy either way would have deleted
+# real work.
+$sim = Send-Verb 'opt simdistance 5'
+Check 'simulation distance was accepted, not silently defaulted' `
+    ($sim -match 'simdistance=5' -and $sim -notmatch 'REFUSED') "reply: $sim"
 Send-Verb 'opt renderdistance 4' | Out-Null
 Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 # 20, not 3. `cmd` returns when the command is sent, not when its effect has reached the client's
