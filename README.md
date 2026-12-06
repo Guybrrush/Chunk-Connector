@@ -82,9 +82,21 @@ A healthy region is a patch of its own colour with a green dot in every chunk, r
 
 ## Settings
 
-Server-side, in `config/chunkconnector-server.toml` — next to the server jar on a dedicated
-server, or in `.minecraft/config/` in single player. NeoForge and Forge both also read a per-world
-override from the world's own `serverconfig/` folder, if you want one world to differ from the rest.
+Server-side, in `chunkconnector-server.toml`. **Where that file appears is not the same on
+NeoForge and Forge**, which is worth knowing before you go looking for it on a dedicated server:
+
+| Loader | Where the file is created |
+| --- | --- |
+| NeoForge | `config/`, next to the server jar — one file for every world the server runs |
+| Forge | the world's own `serverconfig/` folder — a separate file per world |
+
+Both register the config the same way, as a `SERVER` spec; the two loaders simply resolve that
+differently now. Measured on a fresh 1.21.10 dedicated server of each, where NeoForge wrote only
+the global file and Forge wrote only the per-world one. Single player follows the same split, also
+checked: `.minecraft/config/` on NeoForge, and the save's own `serverconfig/` on Forge.
+
+So if you run several worlds from one NeoForge server and want them to differ, this is not where
+you can do it; on Forge and Fabric it is automatic.
 
 **On Fabric it is a different file in a different place.** Fabric has no config system to register
 a spec with, so the mod writes its own `serverconfig/chunkconnector-server.json` inside the world
