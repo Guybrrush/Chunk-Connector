@@ -233,15 +233,32 @@ Send-Verb 'world ckc-loading flat 0' | Out-Null
 Send-Verb 'cmd gamerule doDaylightCycle false' | Out-Null
 Send-Verb 'cmd time set noon' | Out-Null
 Send-Verb 'opt pauseonlostfocus false' | Out-Null
-# Pinned low so a region can be left behind in one short hop rather than a long walk. The preload
-# margin is 4 by default, so the region wakes 8 chunks out and sleeps past that.
+# BOTH DISTANCES PINNED LOW, so a region can be left behind in one short hop rather than a long
+# walk. The preload margin is 4 by default, so the region wakes 8 chunks out and sleeps past that.
 #
-# The CLIENT options, not /dh. On an integrated server the client pushes its own view and simulation
-# distance to the server, so a server-side setting is overwritten and the command reports success
-# while changing nothing. The first run of this pass set /dh simdistance 4, believed it, and read a
-# 17x17 grid of solid entity-ticking - the player's own loading, measured and mistaken for the
-# region's border.
-Send-Verb 'opt simdistance 4' | Out-Null
+# RENDER DISTANCE IS THE ONE DOING THE WORK, which was measured rather than assumed and is not
+# what this comment used to say. Simulation distance has a minimum of 5, and `OptionInstance.set`
+# answers a refusal by falling back to THE OPTION'S DEFAULT - 12 - so `opt simdistance 4` set 12
+# every time it was ever sent. The harness says so out loud now: `simdistance=12 (REFUSED 4)`.
+#
+# The pass was sound anyway, because a chunk cannot tick unless it is loaded and loading comes
+# from view distance, so the ticking radius is min(simulation, view). Measured on NeoForge
+# 21.10.63 with simulation distance sitting at 12, reading the row through the player:
+#
+#     renderdistance 4    ..LBEEEEEEEEEBL..    E reaches 4 chunks
+#     renderdistance 12   EEEEEEEEEEEEEEEEE    E reaches at least 8, the grid's own limit
+#     renderdistance 4    ..LBEEEEEEEEEBL..    back again, so it tracks the knob
+#
+# 5 rather than 4 below, because 5 is the lowest value the option will take and a verb that is
+# refused teaches the next reader nothing. It changes no measurement here: with view distance at
+# 4, min(5, 4) is still 4.
+#
+# THE CLIENT OPTIONS, NOT /dh. On an integrated server the client pushes its own view and
+# simulation distance to the server, so a server-side setting is overwritten and the command
+# reports success while changing nothing. The first run of this pass set /dh simdistance 4,
+# believed it, and read a 17x17 grid of solid entity-ticking - the player's own loading, measured
+# and mistaken for the region's border.
+Send-Verb 'opt simdistance 5' | Out-Null
 Send-Verb 'opt renderdistance 4' | Out-Null
 Send-Verb 'cmd give @s chunkconnector:chunk_linker' | Out-Null
 # 20, not 3. `cmd` returns when the command is sent, not when its effect has reached the client's
@@ -303,7 +320,7 @@ $probe = Get-Inspect 8
 # Six chunks EAST of the player, and six east of the region's single column - so the only thing
 # that could possibly be holding it up is the player.
 $farFromPlayer = Grid-State $probe 106 (100 + $length - 1)
-Check 'simulation distance is actually low' `
+Check "the player's own reach is short enough to measure the region's" `
     ($farFromPlayer -ne 'E') `
     ("a chunk 6 out reads '" + $farFromPlayer + "' - the player is loading everything")
 
@@ -450,7 +467,7 @@ Send-Verb 'wait 140' | Out-Null
 $lines = Get-Inspect 8
 $counts = Region-Counts $lines
 $farFromPlayer = Grid-State $lines 106 (100 + $length - 1)
-Check 'simulation distance is still low after the reload' `
+Check "the player's reach is still short after the reload" `
     ($farFromPlayer -ne 'E') `
     ("a chunk 6 out reads '" + $farFromPlayer + "' - the player is loading everything")
 Check 'the reloaded region holds its members up again' `
