@@ -83,6 +83,139 @@ function Compare-Frames {
     }
 }
 
+
+# WHICH COLOURS GAINED GROUND between two frames, by hue.
+#
+# WHY THIS EXISTS, and why Compare-Frames above is not enough. Compare-Frames answers "did these
+# two frames differ", and a parked camera answers yes to that on its own: terrain re-renders,
+# sub-pixel settling and dithering move tens of thousands of pixels between two captures where
+# nothing happened. Run against a Forge build whose curtain was being culled out of the frame
+# graph - drawing nothing whatever in the level - every Compare-Frames assertion in the visual
+# pass passed, and the capture was bare grass. The difference was real and was never the mod's.
+#
+# This asks the question that actually distinguishes them: did a BLOCK OF ONE COLOUR arrive?
+#
+# The curtain is drawn in the region's own colour, Mth.hsvToRgb(hue, 0.85, 1.0) - vivid by
+# construction - with the corner posts at alpha 204/255 and the ground glow at 235/255, so those
+# pixels land very near the pure colour, and the body of the curtain at 64/255 still carries it.
+# Alpha blending can only move a pixel TOWARD the curtain's colour, so a curtain appearing dumps
+# a large population into ONE hue bin. Camera noise has no hue of its own - it nudges pixels
+# whichever way the terrain underneath happens to go - so it spreads thinly over every bin. The
+# gain in the single best bin therefore separates a drawn curtain from a restless camera, and the
+# pass measures its own noise floor at startup rather than trusting a number picked here.
+#
+# The hue is not known in advance and cannot be: it comes from the region's UUID hash, so it is a
+# different colour every run. That is why this reports the best bin rather than looking for one.
+function Get-HueHistogram {
+    param([hashtable] $Frame, [int] $IgnoreBottom, [double] $MinSaturation, [double] $MinValue,
+          [int] $Bins, [int] $Step)
+    $hist = New-Object 'int[]' $Bins
+    $kept = 0
+    $sampled = 0
+    $height = $Frame.Height - $IgnoreBottom
+    for ($y = 0; $y -lt $height; $y += $Step) {
+        $row = $y * $Frame.Stride
+        for ($x = 0; $x -lt $Frame.Width; $x += $Step) {
+            $i = $row + $x * 4
+            # Format32bppArgb is stored B,G,R,A on a little-endian machine.
+            $bl = $Frame.Bytes[$i]; $gr = $Frame.Bytes[$i + 1]; $rd = $Frame.Bytes[$i + 2]
+            $sampled++
+            $max = $rd; if ($gr -gt $max) { $max = $gr }; if ($bl -gt $max) { $max = $bl }
+            if ($max -lt ($MinValue * 255)) { continue }
+            $min = $rd; if ($gr -lt $min) { $min = $gr }; if ($bl -lt $min) { $min = $bl }
+            $delta = $max - $min
+            if ($delta -lt ($MinSaturation * $max)) { continue }
+            # Hue in degrees, the usual six-sector form.
+            if ($max -eq $rd)     { $h = 60.0 * (((($gr - $bl) / [double]$delta) % 6.0)) }
+            elseif ($max -eq $gr) { $h = 60.0 * ((($bl - $rd) / [double]$delta) + 2.0) }
+            else                  { $h = 60.0 * ((($rd - $gr) / [double]$delta) + 4.0) }
+            if ($h -lt 0) { $h += 360.0 }
+            $bin = [int] ([math]::Floor($h / (360.0 / $Bins)))
+            if ($bin -ge $Bins) { $bin = $Bins - 1 }
+            $hist[$bin]++
+            $kept++
+        }
+    }
+    return @{ Hist = $hist; Kept = $kept; Sampled = $sampled }
+}
+
+function Measure-ColourGain {
+    param(
+        [string] $Before,
+        [string] $After,
+        [int] $IgnoreBottom = 120,
+        # MinSaturation 0.6 IS LOAD-BEARING, and 0.5 very nearly shipped.
+        #
+        # Superflat grass renders at a saturation of almost exactly 0.5 - measured at 0.49 from
+        # the pass's raised camera and 0.52 from ground level, the same grass in the same world.
+        # A gate at 0.5 therefore sits ON TOP of the dominant colour of the scene and the reading
+        # becomes a coin toss on lighting: the two frames above gave 28 and 76712 kept pixels.
+        # At 0.6 grass is out of the running in both, measured, and the curtain is barely dented
+        # - the weakest scenario kept 326 pixels of 76860 against zero from an empty scene, and
+        # zero from a build that drew nothing. Anything the mod draws is vivid by construction
+        # (hsvToRgb at s=0.85) so it has room to spare; the scenery does not.
+        [double] $MinSaturation = 0.6,
+        [double] $MinValue = 0.25,
+        [int] $Bins = 36,
+        [int] $Step = 2
+    )
+    $a = Get-Frame $Before
+    $b = Get-Frame $After
+    if ($a.Width -ne $b.Width -or $a.Height -ne $b.Height) {
+        throw "frames differ in size: $Before is $($a.Width)x$($a.Height), $After is $($b.Width)x$($b.Height)"
+    }
+    $ha = Get-HueHistogram $a $IgnoreBottom $MinSaturation $MinValue $Bins $Step
+    $hb = Get-HueHistogram $b $IgnoreBottom $MinSaturation $MinValue $Bins $Step
+
+    $bestBin = -1
+    $bestGain = 0
+    for ($i = 0; $i -lt $Bins; $i++) {
+        $g = $hb.Hist[$i] - $ha.Hist[$i]
+        if ($g -gt $bestGain) { $bestGain = $g; $bestBin = $i }
+    }
+    $degrees = -1
+    if ($bestBin -ge 0) { $degrees = [int] (($bestBin + 0.5) * (360.0 / $Bins)) }
+    $frac = 0.0
+    if ($ha.Sampled -gt 0) { $frac = $bestGain / [double] $ha.Sampled }
+    # TWO READINGS, because the two kinds of change here need different questions asked.
+    #
+    # Gain is the delta in the best bin: right for a change that only ADDS, like the chunk map
+    # arriving in a corner of a frame that already has a curtain in it.
+    #
+    # Present is the best bin of the AFTER frame alone, ignoring the before entirely: right for
+    # the curtain, whose scenarios add and remove at once. Linking a third chunk to a line of two
+    # deletes the wall nearest the camera - it has just become interior - and puts the new wall a
+    # chunk further off and smaller in frame. Measured, that is a NET LOSS: 2994 saturated pixels
+    # before and 753 after, for a gain of exactly ZERO. The curtain was plainly on screen the
+    # whole time, 412 pixels of it in one hue, and the delta said nothing had arrived at all.
+    #
+    # Present is only a fair question because of what the floor frames show: a superflat noon
+    # scene with no curtain in it holds NO pixels this vivid, so anything concentrated and
+    # saturated in this scene is the mod. The pass asserts that at startup rather than trusting
+    # it, because it is a claim about the scenery and the scenery can change.
+    $afterBin = -1
+    $afterBest = 0
+    for ($i = 0; $i -lt $Bins; $i++) {
+        if ($hb.Hist[$i] -gt $afterBest) { $afterBest = $hb.Hist[$i]; $afterBin = $i }
+    }
+    $afterDegrees = -1
+    if ($afterBin -ge 0) { $afterDegrees = [int] (($afterBin + 0.5) * (360.0 / $Bins)) }
+    $afterFrac = 0.0
+    if ($hb.Sampled -gt 0) { $afterFrac = $afterBest / [double] $hb.Sampled }
+
+    return @{
+        BestBin        = $bestBin
+        BestHue        = $degrees
+        Gain           = $bestGain
+        Fraction       = $frac
+        Present        = $afterBest
+        PresentHue     = $afterDegrees
+        PresentFraction = $afterFrac
+        Sampled        = $ha.Sampled
+        BeforeKept     = $ha.Kept
+        AfterKept      = $hb.Kept
+    }
+}
 # One page per run, every frame on it, so reviewing a pass is a scroll rather than opening thirty
 # files. Before and after sit side by side because that is the pair the assertion was made on, and
 # a difference that is technically present but visually wrong is only obvious next to its control.
