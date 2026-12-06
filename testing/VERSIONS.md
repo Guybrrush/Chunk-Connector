@@ -559,4 +559,5 @@ network call.
 
 *(The panel on 1.21 and 1.21.1 used to be listed here. `admin-pass.ps1` has since been
 back-ported to the `1.21.1-neoforge` branch, where the older six-argument `teleportTo` overload
-now passes the same 14 assertions.)*
+passes the same assertions. No count here: the passes are byte-identical on every branch now, so
+their counts are a property of the scripts and are recorded once, under "Run results".)*
