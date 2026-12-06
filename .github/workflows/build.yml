@@ -1,7 +1,9 @@
 name: Build
 
-# Every branch here targets a different Minecraft version and loader, and each
-# carries its own JDK and Gradle version, so each one builds itself.
+# Each branch here carries its own JDK and Gradle version, so each one builds
+# itself. Neither the Minecraft version nor the loader identifies a branch on its
+# own: one branch builds all three loaders from shared sources, and shares its
+# Minecraft version with the single-loader branch for that line.
 on:
   push:
   pull_request:
@@ -31,11 +33,18 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # This mod has no mod dependencies, so the only things it fetches are NeoForge,
-      # Mojang's libraries, Parchment and the plugin portal. Any of those can drop a
-      # connection. Retrying blindly would also paper over real compile errors, so
-      # this retries only when the log shows an actual transport or resolution
-      # failure - a genuine build break still fails on the first attempt.
+      # This mod has no mod dependencies, so everything it fetches is a platform or a
+      # toolchain: NeoForge, Mojang's own distribution and library hosts, Parchment and
+      # the plugin portal. Any of those can drop a connection. Retrying blindly would
+      # also paper over real compile errors, so this retries only when the log shows an
+      # actual transport or resolution failure - a genuine build break still fails on
+      # the first attempt.
+      #
+      # THE HOST LIST IS WHAT MAKES THAT DISTINCTION, so it has to name every host the
+      # build can reach. piston-meta and piston-data were missing: they are where the
+      # Minecraft manifest and jars come from, they appear in this branch's own build
+      # logs, and libraries.minecraft.net does not cover them. A timeout there would
+      # have been called non-transient and failed the run on its first attempt.
       - name: Build
         shell: bash
         run: |
@@ -44,7 +53,7 @@ jobs:
             if ./gradlew build --stacktrace 2>&1 | tee build.log; then
               exit 0
             fi
-            if grep -qiE 'handshake|SSLException|SSLHandshake|Could not resolve|Could not GET|Connection reset|Read timed out|maven\.neoforged\.net|libraries\.minecraft\.net|maven\.parchmentmc\.org|plugins\.gradle\.org' build.log; then
+            if grep -qiE 'handshake|SSLException|SSLHandshake|Could not resolve|Could not GET|Connection reset|Read timed out|maven\.neoforged\.net|libraries\.minecraft\.net|piston-meta\.mojang\.com|piston-data\.mojang\.com|maven\.parchmentmc\.org|plugins\.gradle\.org' build.log; then
               echo "::warning::attempt ${attempt} hit a dependency transport failure, retrying"
               sleep 30
               continue
