@@ -128,7 +128,11 @@ instrument broke first".
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
 | 1.21.10 | 21.10.64 | yes | 9/9 | 8/8 | 14/14 |
-| 1.21.11 | 21.11.48 | — | | | | 37 compile errors, see below |
+| 1.21.11 | 21.11.48 | no | - | - | - |
+
+The 1.21.11 row is what THIS branch's source does on 1.21.11 - 37 compile errors, detailed
+below. It was ported on `1.21.11-multiloader`, which runs green on all three loaders across all
+six passes.
 
 **Re-measured after the passes converged.** The five scripts in `testing/` are byte-identical on
 every branch now, so their assertion counts are a property of the scripts rather than of this
@@ -137,8 +141,9 @@ branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14, `admin-pass.ps1` 15, `neigh
 All three loaders ran green at their floors: NeoForge 21.10.63, Forge 60.0.19 and Fabric API
 0.137.0, each 20/20 loading and 14/14 visual, through `floor-probe.sh all:1.21.10-multiloader`.
 
-This was the only branch with three loaders until `1.21.8-multiloader`, which carries the same
-layout down one Minecraft line. See that branch for its own results.
+This was the first branch with three loaders. `1.21.8-multiloader` carries the same layout
+down one Minecraft line and `1.21.11-multiloader` one line up. See those branches for their own
+results.
 
 ## What one player on one process could not reach
 
@@ -191,11 +196,14 @@ left as they were measured.
 
 **This branch supports `[1.21.10]` exactly, and the boundary is clean on both sides.** NeoForge
 shipped no stable 1.21.9 — its release lines run 21.5, 21.8, 21.10, 21.11 — so there is no
-version between this branch and `1.21.8-neoforge` to argue about. The same thing happened at
+version between this branch and `1.21.8-multiloader` to argue about, and none between it
+and `1.21.11-multiloader` above. The same thing happened at
 1.21.2 and 1.21.6/1.21.7, below the `1.21.3-neoforge` and `1.21.8-neoforge` branches.
 
-For 1.21.8 see `1.21.8-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4,
-`1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`.
+For 1.21.11 see `1.21.11-multiloader`; for 1.21.8, `1.21.8-multiloader`; for 1.21.5,
+`1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
+`1.21.1-neoforge`. `1.21.8-neoforge` and `1.21.11-neoforge` are the NeoForge-only branches for
+those two lines, and remain where each one's own climb is recorded in first-person detail.
 
 The screenshots were looked at, not just counted. The curtain renders correctly against real
 terrain — occluded by a hillside, depth and transparency intact — so the render pipeline
@@ -340,19 +348,35 @@ The rest:
 | `RenderLevelStageEvent` lost `getCamera()` to the render-state refactor | `getLevelRenderState().cameraRenderState.pos` |
 | `GuiEventListener` replaced loose primitives with event records | `mouseClicked(MouseButtonEvent, boolean)` |
 
-### Why 1.21.11 fails
+### Why 1.21.11 failed here
 
-37 errors, and they are not about chunks at all. `net.minecraft.resources.ResourceLocation` moved
-package, taking 20 of them, and `RenderType`, `RenderStateShard` and `Util` moved with it. The
+37 errors, and they are not about chunks at all. `net.minecraft.resources.ResourceLocation` is
+gone, taking 20 of them, and `RenderType`, `RenderStateShard` and `Util` are gone with it. The
 permission API changed too: `ServerPlayer.hasPermissions(int)` and `CommandSourceStack
 .hasPermission(int)` are both gone, which touches every `AdminService` entry point and the
 command tree.
+
+**"Gone" is as far as this measurement reaches, and an earlier version of this section went
+further than it should have.** It said `ResourceLocation` had "moved package", and that the other
+three "moved with it". Of the four that is true of exactly two. `ResourceLocation` was *renamed*
+to `Identifier` inside the package it was already in. `RenderStateShard` was *deleted* outright,
+and a porter following that sentence would have gone looking for a package that does not exist.
+Only `RenderType` and `Util` actually moved.
+
+The mistake is left on the page rather than quietly fixed, because of how it was made. `javac`
+reports a symbol it could not resolve; it cannot tell a class that moved from one that was
+renamed or deleted, so all three arrive as `cannot find symbol` and the reader supplies the
+difference. That is the same shape as every other confident instrument recorded here — an answer
+about something the tool was not measuring. A compile probe bounds the work. It does not describe
+it.
 
 The probe had said 142 for 1.21.11 and named `AdminActionPayload` as the first error — stale
 again, and this time misleading as well: `AdminActionPayload`'s errors here are all
 `ResourceLocation` imports, not the payload API the probe was pointing at.
 
-That is a real porting job rather than a mechanical sweep, and it is the next branch's problem.
+That was a real porting job rather than a mechanical sweep, and it is done. `1.21.11-multiloader`
+carries it: green on all three loaders across all six passes, 234 assertions. What it needed in
+full, including the two shapes the permission change arrives in, is recorded there.
 
 ### The instrument broke first
 
