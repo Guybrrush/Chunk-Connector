@@ -127,18 +127,58 @@ instrument broke first".
 
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
-| 1.21.10 | 21.10.64 | yes | 9/9 | 8/8 | 14/14 |
-| 1.21.11 | 21.11.48 | — | | | | 37 compile errors, see below |
+| 1.21.10 | 21.10.64 | yes | 20/20 | 14/14 | 15/15 |
+| 1.21.11 | 21.11.48 | yes | 20/20 | 14/14 | 15/15 |
 
 **Re-measured after the passes converged.** The five scripts in `testing/` are byte-identical on
 every branch now, so their assertion counts are a property of the scripts rather than of this
 branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14, `admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
+Both rows above carry those counts, not the 9/9 and 8/8 the first 1.21.10 run printed;
+`neighbour-pass.ps1` has no column because it did not exist then.
 
 All three loaders ran green at their floors: NeoForge 21.10.63, Forge 60.0.19 and Fabric API
 0.137.0, each 20/20 loading and 14/14 visual, through `floor-probe.sh all:1.21.10-multiloader`.
 
 This was the only branch with three loaders until `1.21.8-multiloader`, which carries the same
 layout down one Minecraft line. See that branch for its own results.
+
+## This branch: the multiloader layout, one Minecraft line up
+
+Branched from `1.21.10-multiloader`, and taken after `1.21.8-multiloader` deliberately. 1.21.8
+was done first because its delta does not touch the payload classes, which is where the three
+loaders diverge most — that rung proved the structure with one new variable. This rung is the
+other one: 1.21.11 rewrites `ResourceLocation` and the permission API, both of which run straight
+through the payloads and every entry point, and it was worth knowing the layout was sound before
+changing them.
+
+| | loading | visual | admin | neighbour | server | two-player |
+|---|---|---|---|---|---|---|
+| NeoForge 21.11.48 | 20 | 14 | 15 | 10 | 9 | 10 |
+| Forge 1.21.11-61.2.5 | 20 | 14 | 15 | 10 | 9 | 10 |
+| Fabric 0.141.7+1.21.11 | 20 | 14 | 15 | 10 | 9 | 10 |
+
+234 assertions, no failures. Parchment 2025.12.20.
+
+The screenshots were looked at, not just counted. The curtain renders correctly against real
+terrain — occluded where a dirt column stands in front of it, transparent over water, the ground
+glow and the top fade both intact — so the render type survived being rebuilt on `RenderSetup`.
+The chunk-map overlay still draws, and corner posts still read as posts rather than as seams.
+
+**The loader modules needed nothing.** Forge 61 and Fabric API 0.141.7 present the same render
+and event surfaces their 1.21.10 counterparts did, so every change on this rung is in `common/`
+except the `Identifier` rename, which is a rename everywhere. That is the first rung where the
+three loader modules have been silent, and it is the layout paying for itself: the whole 1.21.11
+delta lands in one copy of the code.
+
+**Nothing was read off the jars this time.** On 1.21.8 two findings had to be taken from `javap`
+because analogy with 1.21.10 would have been wrong. Here analogy held, and the reason is worth
+separating from luck: 1.21.8 was a step *down* into a Forge generation with a different bus model,
+while 1.21.11 is a step up within the same one. Stepping down is where the surprises were.
+
+For 1.21.10 see `1.21.10-multiloader`; for 1.21.8, `1.21.8-multiloader`; for 1.21.5,
+`1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
+`1.21.1-neoforge`. `1.21.11-neoforge` is the NeoForge-only branch this one supersedes for
+NeoForge, and remains the place its own port is recorded in first-person detail.
 
 ## What one player on one process could not reach
 
@@ -340,19 +380,62 @@ The rest:
 | `RenderLevelStageEvent` lost `getCamera()` to the render-state refactor | `getLevelRenderState().cameraRenderState.pos` |
 | `GuiEventListener` replaced loose primitives with event records | `mouseClicked(MouseButtonEvent, boolean)` |
 
-### Why 1.21.11 fails
+### What 1.21.11 needed
 
-37 errors, and they are not about chunks at all. `net.minecraft.resources.ResourceLocation` moved
-package, taking 20 of them, and `RenderType`, `RenderStateShard` and `Util` moved with it. The
-permission API changed too: `ServerPlayer.hasPermissions(int)` and `CommandSourceStack
-.hasPermission(int)` are both gone, which touches every `AdminService` entry point and the
-command tree.
+The probe that measured this rung from the branch below is quoted in full on `1.21.10-multiloader`:
+37 errors, and a prediction that `RenderType`, `RenderStateShard` and `Util` had all "moved
+package" along with `ResourceLocation`. The error count was about right. The description was not,
+and the way it was wrong is the same way every other confident instrument on this page has been
+wrong — it answered about something it was not measuring. `javac` reports a symbol it cannot
+resolve. It cannot tell a class that moved from a class that no longer exists, so both arrive as
+`cannot find symbol` and the reader supplies the difference.
 
-The probe had said 142 for 1.21.11 and named `AdminActionPayload` as the first error — stale
-again, and this time misleading as well: `AdminActionPayload`'s errors here are all
-`ResourceLocation` imports, not the payload API the probe was pointing at.
+Four distinct changes, sixteen files.
 
-That is a real porting job rather than a mechanical sweep, and it is the next branch's problem.
+**`ResourceLocation` became `Identifier`**, in the same package. A rename across twelve files in
+all four modules, and the one genuinely mechanical change on the rung. `ResourceKey.location()`
+became `identifier()` with it, and `FriendlyByteBuf.writeResourceLocation`/`readResourceLocation`
+became `writeIdentifier`/`readIdentifier`.
+
+**`net.minecraft.Util` became `net.minecraft.util.Util`.** One import.
+
+**`RenderStateShard` did not move. It was deleted**, and this is where the probe's reading would
+have sent a porter looking for a package that does not exist. 1.21.5 began this by moving GPU
+state out of `RenderStateShard` and into `RenderPipeline`, leaving `CompositeState` holding the
+rest; 1.21.11 finishes it. The leftovers are named types in a new `renderer.rendertype` package —
+`LayeringTransform` and `OutputTarget` — `CompositeState` is `RenderSetup`, and `RenderSetup`
+absorbed the buffer-size and sort flags that used to be positional arguments to `RenderType
+.create()`. So `create` now takes a name and a setup and nothing else. `RenderType` itself did
+move, into the same new package, which is presumably what the probe was generalising from.
+
+Every value in the mod's render type is the one from the branch below. `affectsCrumbling` was
+`false` and is now simply not asked for; `sortOnUpload` was `true` and is now a call rather than a
+positional boolean.
+
+**Numeric op levels became named permissions**, and this one arrives in two shapes because the mod
+asks the question in two places.
+
+| Asking about | Up to 1.21.10 | At 1.21.11 |
+|---|---|---|
+| a player (`AdminService`, `RegionEditor`) | `player.hasPermissions(2)` | `player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)` |
+| a command source (`ChunkConnectorCommands`) | `source.hasPermission(2)` | `Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))` |
+
+The levels still exist as `PermissionLevel` — ALL(0), MODERATORS(1), GAMEMASTERS(2), ADMINS(3),
+OWNERS(4) — and `Permissions.COMMANDS_GAMEMASTER` is defined as `HasCommandLevel(GAMEMASTERS)`.
+So both lines ask the *same* question the old ones asked: satisfied by level 2 and above, and by
+nothing below it. The `PermissionCheck` is built once as a constant because Brigadier calls
+`requires` on every suggestion for every player.
+
+**What was deliberately not done.** The new API invites minting a `Permission.Atom` of this mod's
+own, so a server could grant region administration without granting `/gamemode`. That is a better
+model and it is not taken here: it would mean this branch gates on something no other branch has,
+so one server config would behave differently on 1.21.10 and 1.21.11. A port keeps the behaviour.
+Changing who may administer regions is a feature, and belongs in a commit that says so.
+
+**The harness needed nothing at all**, which is the first rung where that has been true. The
+`Compat` shims resolve `ResourceKey.location()`/`identifier()` by name search and `Registry
+.getKey`'s changed return type by not naming the type — both written on the previous rung
+*against* this one, from the probe. The jars built for 1.21.8 ran unchanged on 1.21.11.
 
 ### The instrument broke first
 
