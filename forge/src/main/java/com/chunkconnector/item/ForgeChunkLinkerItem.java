@@ -22,6 +22,6 @@ public class ForgeChunkLinkerItem extends ChunkLinkerItem {
     @Override
     public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
         return useOnChunk(context.getLevel(), context.getPlayer(),
-                new ChunkPos(context.getClickedPos()));
+                ChunkPos.containing(context.getClickedPos()));
     }
 }

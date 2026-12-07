@@ -1,6 +1,6 @@
 package com.chunkconnector;
 
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -73,7 +73,7 @@ public final class FabricRegistration {
         // so DFU gets a real type and nothing to apply with it.
         Services.SAVED_DATA_FIX_TYPE.bind(() -> DataFixTypes.SAVED_DATA_RANDOM_SEQUENCES);
 
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES)
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES)
                 .register(entries -> entries.accept(CHUNK_LINKER));
     }
 

@@ -146,8 +146,8 @@ public final class AdminService {
                         RegionEditor.resolveName(level, region.owner()),
                         level.dimension().identifier(),
                         region.size(),
-                        anchor.x,
-                        anchor.z,
+                        anchor.x(),
+                        anchor.z(),
                         Services.activator().stateName(level, region)));
             }
         }
@@ -159,7 +159,7 @@ public final class AdminService {
     private static ChunkPos anchorOf(ChunkRegion region) {
         ChunkPos best = null;
         for (ChunkPos pos : region.chunks()) {
-            if (best == null || pos.toLong() < best.toLong()) {
+            if (best == null || pos.pack() < best.pack()) {
                 best = pos;
             }
         }

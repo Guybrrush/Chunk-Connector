@@ -1,7 +1,7 @@
 package com.chunkconnector.client;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.BlockHitResult;
@@ -25,8 +25,8 @@ public final class RegionReadout {
     // Clear of the crosshair, which is 15 pixels tall and centred.
     private static final int BELOW_CROSSHAIR = 12;
 
-    // The GUI seam - see ChunkDebugOverlay.renderGui. A GuiGraphics is the whole dependency.
-    public static void renderGui(GuiGraphics graphics) {
+    // The GUI seam - see ChunkDebugOverlay.renderGui. A GuiGraphicsExtractor is the whole dependency.
+    public static void renderGui(GuiGraphicsExtractor graphics) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null || minecraft.level == null) {
@@ -56,7 +56,7 @@ public final class RegionReadout {
 
         // Tinted to match the outline drawn around the same region, so the number and the fence it
         // describes are visibly the same thing. Shadowed, since it sits over open world.
-        graphics.drawCenteredString(minecraft.font, text,
+        graphics.centeredText(minecraft.font, text,
                 graphics.guiWidth() / 2,
                 graphics.guiHeight() / 2 + BELOW_CROSSHAIR,
                 0xFF000000 | region.colour());
@@ -67,7 +67,7 @@ public final class RegionReadout {
     private static ChunkPos targetChunk(Minecraft minecraft, LocalPlayer player) {
         if (minecraft.hitResult instanceof BlockHitResult hit
                 && minecraft.hitResult.getType() == HitResult.Type.BLOCK) {
-            return new ChunkPos(hit.getBlockPos());
+            return ChunkPos.containing(hit.getBlockPos());
         }
         return player.chunkPosition();
     }

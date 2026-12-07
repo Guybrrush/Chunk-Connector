@@ -1,7 +1,9 @@
 package com.chunkconnector.client;
 
 
+import com.mojang.blaze3d.pipeline.DepthStencilState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
@@ -13,7 +15,7 @@ import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.state.LevelRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -162,11 +164,24 @@ public final class RegionHighlightRenderer {
     //
     // DEBUG_FILLED_SNIPPET supplies exactly what the old shards did - core/position_color for both
     // shaders, BlendFunction.TRANSLUCENT, POSITION_COLOR and QUADS - and the builder's own
-    // defaults supply LEQUAL depth testing and colour writing, so only the two deviations are
-    // spelled out. The result is byte-for-byte the state vanilla's own DEBUG_STRUCTURE_QUADS
-    // builds, which is the closest thing vanilla has to this and a useful thing to compare
-    // against. It is rebuilt here rather than borrowed because a vanilla debug pipeline is free to
-    // change for vanilla's reasons, and this surface is the mod's only visual output.
+    // defaults supply colour writing, so only the deviations are spelled out. It is built here
+    // rather than borrowed from a vanilla debug pipeline because those are free to change for
+    // vanilla's reasons, and this surface is the mod's only visual output.
+    //
+    // 26.1 FOLDED THE DEPTH TEST AND THE DEPTH-WRITE FLAG INTO ONE DepthStencilState RECORD, so
+    // `withDepthWrite(false)` is gone and the test has to be restated alongside the flag. The pair
+    // below is the same state as before: LESS_THAN_OR_EQUAL was the builder default at 1.21.11, and
+    // writing depth was off.
+    //
+    // IT IS STATED RATHER THAN INHERITED, even though DEBUG_FILLED_SNIPPET sets exactly this
+    // pair itself at 26.1. The snippet did not always: at 1.21.5, 1.21.8 and 1.21.10 it left depth
+    // write alone and the explicit call below was carrying the behaviour. 1.21.11 added
+    // `.withDepthWrite(false)` to the snippet, quietly making the call redundant, and 26.1 kept it.
+    //
+    // Which is the argument for writing it out. A vanilla DEBUG pipeline is free to change for
+    // vanilla's reasons - it has already changed here once in four versions - and depth write
+    // being off is one of the three sentences this pipeline exists for. Inheriting it would mean
+    // the curtain silently stops blending through itself on whichever version takes it back out.
     // Public because registering it is the loader module's job. NeoForge hands it to
     // RegisterRenderPipelinesEvent. Forge and Fabric have no such event and do not need one:
     // GlDevice.getPipeline compiles a pipeline on first draw, and precompiling is only a
@@ -176,7 +191,7 @@ public final class RegionHighlightRenderer {
             .withLocation(Identifier.fromNamespaceAndPath(
                     ModInfo.MODID, "pipeline/region_surface"))
             .withCull(false)
-            .withDepthWrite(false)
+            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
             .build();
 
     // 1.21.11 FINISHED WHAT 1.21.5 STARTED. At 1.21.5 the GPU state left `RenderStateShard` for
@@ -261,8 +276,8 @@ public final class RegionHighlightRenderer {
                 int east = chunk.getMaxBlockX() + 1;
                 int north = chunk.getMinBlockZ();
                 int south = chunk.getMaxBlockZ() + 1;
-                int cx = chunk.x;
-                int cz = chunk.z;
+                int cx = chunk.x();
+                int cz = chunk.z();
 
                 // A side's end is only a corner when the perimeter actually turns there. Where the
                 // neighbour along the side carries the same facing, the two sides are collinear

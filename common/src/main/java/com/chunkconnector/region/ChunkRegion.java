@@ -111,10 +111,10 @@ public class ChunkRegion {
     // Orthogonal neighbours only - see the class comment.
     public static ChunkPos[] orthogonalNeighbours(ChunkPos pos) {
         return new ChunkPos[] {
-                new ChunkPos(pos.x + 1, pos.z),
-                new ChunkPos(pos.x - 1, pos.z),
-                new ChunkPos(pos.x, pos.z + 1),
-                new ChunkPos(pos.x, pos.z - 1)
+                new ChunkPos(pos.x() + 1, pos.z()),
+                new ChunkPos(pos.x() - 1, pos.z()),
+                new ChunkPos(pos.x(), pos.z() + 1),
+                new ChunkPos(pos.x(), pos.z() - 1)
         };
     }
 
@@ -187,10 +187,10 @@ public class ChunkRegion {
         int lowZ = Integer.MAX_VALUE;
         int highZ = Integer.MIN_VALUE;
         for (ChunkPos pos : chunks) {
-            lowX = Math.min(lowX, pos.x);
-            highX = Math.max(highX, pos.x);
-            lowZ = Math.min(lowZ, pos.z);
-            highZ = Math.max(highZ, pos.z);
+            lowX = Math.min(lowX, pos.x());
+            highX = Math.max(highX, pos.x());
+            lowZ = Math.min(lowZ, pos.z());
+            highZ = Math.max(highZ, pos.z());
         }
         minX = lowX;
         maxX = highX;
@@ -216,7 +216,15 @@ public class ChunkRegion {
     // port rather than a migration, and it is checked rather than assumed: see testing/VERSIONS.md.
     //
     // The field names stay capitalised for the same reason. They are ugly by modern convention and
-    // changing them would silently orphan every existing region.
+    // changing them would silently orphan every existing region.    //
+    // 26.1 MADE ChunkPos A RECORD, so `toLong()` is `pack()` and `new ChunkPos(long)` is
+    // `unpack(long)`. That is a rename everywhere else in this mod and a format question HERE,
+    // because these longs are the saved bytes. Checked, not assumed: 26.1's `pack` is
+    // `x & 0xFFFFFFFFL | (z & 0xFFFFFFFFL) << 32`, which is character-for-character the old
+    // `asLong`, and `unpack` reads the halves back the way the old constructor did. Identical
+    // layout, so the rename is safe to apply mechanically - which, had it not been, it would not
+    // have been, and nothing would have complained until someone opened an old world.
+
     public static final Codec<ChunkRegion> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             UUIDUtil.CODEC.fieldOf("Id").forGetter(ChunkRegion::id),
             UUIDUtil.CODEC.fieldOf("Owner").forGetter(ChunkRegion::owner),
@@ -224,7 +232,7 @@ public class ChunkRegion {
                 long[] packed = new long[region.chunks.size()];
                 int i = 0;
                 for (ChunkPos pos : region.chunks) {
-                    packed[i++] = pos.toLong();
+                    packed[i++] = pos.pack();
                 }
                 return Arrays.stream(packed);
             })
@@ -232,7 +240,7 @@ public class ChunkRegion {
         // Populates `chunks` directly rather than through add(), exactly as create() does, so the
         // lazily-computed bounding box starts unknown instead of starting wrong.
         ChunkRegion region = new ChunkRegion(id, owner);
-        packed.forEach(value -> region.chunks.add(new ChunkPos(value)));
+        packed.forEach(value -> region.chunks.add(ChunkPos.unpack(value)));
         return region;
     }));
 }

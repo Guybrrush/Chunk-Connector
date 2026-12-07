@@ -11,8 +11,9 @@ import com.chunkconnector.admin.AdminService;
  * Fabric's payload wiring, and the loader that asks for the least of the three.
  *
  * <p>There is no channel object and no protocol version: a payload type is registered against a
- * direction, and a handler is registered against a type. {@link PayloadTypeRegistry#playS2C()} and
- * {@code playC2S()} are declared over {@code RegistryFriendlyByteBuf} and their register method
+ * direction, and a handler is registered against a type. {@link PayloadTypeRegistry#clientboundPlay()}
+ * and {@code serverboundPlay()} are declared over {@code RegistryFriendlyByteBuf} and their register
+ * method
  * takes a {@code StreamCodec<? super B, T>}, so the shared codecs in common/ - which are declared
  * over the wider {@code FriendlyByteBuf} - are accepted as they are. NeoForge does the same. FORGE
  * IS THE ODD ONE OUT, needing a narrowing adapter, which is worth knowing before assuming the
@@ -32,10 +33,10 @@ import com.chunkconnector.admin.AdminService;
 public final class FabricPayloads {
 
     public static void register() {
-        PayloadTypeRegistry.playS2C().register(RegionSyncPayload.TYPE, RegionSyncPayload.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(ChunkDebugPayload.TYPE, ChunkDebugPayload.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(AdminDataPayload.TYPE, AdminDataPayload.STREAM_CODEC);
-        PayloadTypeRegistry.playC2S().register(AdminActionPayload.TYPE, AdminActionPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(RegionSyncPayload.TYPE, RegionSyncPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ChunkDebugPayload.TYPE, ChunkDebugPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(AdminDataPayload.TYPE, AdminDataPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(AdminActionPayload.TYPE, AdminActionPayload.STREAM_CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(AdminActionPayload.TYPE, (payload, context) -> {
             ServerPlayer player = context.player();

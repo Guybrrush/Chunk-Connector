@@ -1,7 +1,7 @@
 package com.chunkconnector;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -28,7 +28,7 @@ import com.chunkconnector.region.RegionEditor;
  * not in the wiring but in two places where the GRAIN of the event is different:
  *
  * <p>TICKING IS PER-LEVEL, NOT PER-SERVER. Forge and NeoForge give one server-tick event and the
- * handler loops over {@code getAllLevels()}; Fabric fires END_WORLD_TICK once per level and hands
+ * handler loops over {@code getAllLevels()}; Fabric fires END_LEVEL_TICK once per level and hands
  * the level in. Same work, same order, one less loop - but it means there is no single moment per
  * tick on Fabric, so anything that needs to run once a tick across all levels would have to use a
  * server tick event instead. Nothing here does.
@@ -46,7 +46,7 @@ public final class FabricEvents {
         CommandRegistrationCallback.EVENT.register(
                 (dispatcher, registry, environment) -> ChunkConnectorCommands.register(dispatcher));
 
-        ServerTickEvents.END_WORLD_TICK.register(level -> {
+        ServerTickEvents.END_LEVEL_TICK.register(level -> {
             Services.activator().tick(level);
             Services.debugTracker().tick(level);
         });
@@ -67,7 +67,7 @@ public final class FabricEvents {
         ServerPlayConnectionEvents.DISCONNECT.register(
                 (handler, server) -> Services.debugTracker().forget(handler.getPlayer().getUUID()));
 
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register(
                 (player, origin, destination) -> RegionSync.sendTo(player));
 
         // The new player object, not the old one - the old one is already gone from the level.
@@ -78,7 +78,7 @@ public final class FabricEvents {
             if (!(player.getItemInHand(hand).getItem() instanceof ChunkLinkerItem)) {
                 return InteractionResult.PASS;
             }
-            return ChunkLinkerItem.useOnChunk(level, player, new ChunkPos(hit.getBlockPos()));
+            return ChunkLinkerItem.useOnChunk(level, player, ChunkPos.containing(hit.getBlockPos()));
         });
 
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
@@ -89,7 +89,7 @@ public final class FabricEvents {
                 return InteractionResult.SUCCESS;
             }
             RegionEditor.unlink((ServerLevel) level, serverPlayer,
-                    new ChunkPos(pos), Services.activator());
+                    ChunkPos.containing(pos), Services.activator());
             return InteractionResult.SUCCESS;
         });
     }

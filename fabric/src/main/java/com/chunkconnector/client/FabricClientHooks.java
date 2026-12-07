@@ -3,10 +3,10 @@ package com.chunkconnector.client;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
 import com.chunkconnector.ModInfo;
@@ -19,10 +19,10 @@ import com.chunkconnector.platform.Net;
  * Every client-side Fabric hook, and nothing else.
  *
  * <p>All three things drawn live in common/, because MC 1.21.9 settled on {@code LevelRenderState}
- * for level rendering and {@code GuiGraphics} was always the whole of what a HUD element needs.
- * Fabric hands over exactly those two: {@code WorldRenderContext.worldState()} is the same vanilla
+ * for level rendering and {@code GuiGraphicsExtractor} was always the whole of what a HUD element needs.
+ * Fabric hands over exactly those two: {@code LevelRenderContext.levelState()} is the same vanilla
  * {@code LevelRenderState} that NeoForge's RenderLevelStageEvent carries, and
- * {@code HudElement.render} takes the same {@code (GuiGraphics, DeltaTracker)} pair that Forge's
+ * {@code HudElement.render} takes the same {@code (GuiGraphicsExtractor, DeltaTracker)} pair that Forge's
  * layer does. So this class is pure wiring, like its two counterparts.
  *
  * <p>NO PIPELINE REGISTRATION. NeoForge has RegisterRenderPipelinesEvent and is alone in that.
@@ -31,11 +31,26 @@ import com.chunkconnector.platform.Net;
  * not a requirement, which is why common/ exposes the pipeline as a field rather than expecting
  * every loader to have somewhere to hand it in.
  *
- * <p>WHICH RENDER EVENT IS STILL AN OPEN QUESTION. BEFORE_TRANSLUCENT is used because it is the
- * closest match by position in the frame to the AfterParticles stage the NeoForge module draws in,
- * with BEFORE_DEBUG_RENDER and END_MAIN as the alternatives. That is a claim about where in the
- * frame a translucent curtain looks right, so the screenshots decide it, not the class list - and
- * no screenshot has been taken on Fabric yet.
+ * <p>WHICH RENDER EVENT IS STILL AN OPEN QUESTION. BEFORE_TRANSLUCENT_TERRAIN is used because it is
+ * the closest match by position in the frame to the stage the NeoForge module draws in, with
+ * BEFORE_GIZMOS and END_MAIN as the alternatives. That is a claim about where in the frame a
+ * translucent curtain looks right, so the screenshots decide it, not the class list.
+ *
+ * <p>26.1 RENAMED MOST OF WHAT THIS FILE TOUCHES, AND THE PATTERN IS ONE WORD. Fabric API followed
+ * vanilla's long-running "world" to "level" rename through its own package names:
+ *
+ * <pre>
+ *   rendering.v1.world.WorldRenderEvents   -&gt; rendering.v1.level.LevelRenderEvents
+ *   WorldRenderEvents.BEFORE_TRANSLUCENT   -&gt; LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN
+ *   WorldRenderContext.worldState()        -&gt; LevelRenderContext.levelState()
+ *   WorldRenderContext.matrices()          -&gt; LevelRenderContext.poseStack()
+ * </pre>
+ *
+ * <p>Read off the 0.155.4 jar rather than guessed, which mattered for the stage: the new list holds
+ * no BEFORE_TRANSLUCENT at all, and BEFORE_TRANSLUCENT_TERRAIN is the name that one became rather
+ * than a different position in the frame. Three more renames of the same kind are in FabricEvents,
+ * FabricPayloads and FabricRegistration - the whole module's Fabric API surface moved in one
+ * release, and nothing in it changed shape.
  */
 public final class FabricClientHooks {
 
@@ -43,8 +58,8 @@ public final class FabricClientHooks {
             Identifier.fromNamespaceAndPath(ModInfo.MODID, "region_overlay");
 
     public static void register() {
-        WorldRenderEvents.BEFORE_TRANSLUCENT.register(context ->
-                RegionHighlightRenderer.renderLevel(context.worldState(), context.matrices()));
+        LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN.register(context ->
+                RegionHighlightRenderer.renderLevel(context.levelState(), context.poseStack()));
 
         // Both HUD elements come off one layer, in the order the other two loaders draw them in:
         // the chunk map sits in a corner and the readout under the crosshair, so they never overlap
@@ -68,7 +83,7 @@ public final class FabricClientHooks {
                 (payload, context) -> ClientAdminData.accept(payload));
     }
 
-    private static void renderGui(GuiGraphics graphics, DeltaTracker deltaTracker) {
+    private static void renderGui(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         ChunkDebugOverlay.renderGui(graphics);
         RegionReadout.renderGui(graphics);
     }

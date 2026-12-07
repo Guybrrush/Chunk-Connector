@@ -72,7 +72,7 @@ public final class ForgeEvents {
             return true;
         }
         RegionEditor.unlink((ServerLevel) event.getLevel(), player,
-                new ChunkPos(event.getPos()), Services.activator());
+                ChunkPos.containing(event.getPos()), Services.activator());
         return true;
     }
 

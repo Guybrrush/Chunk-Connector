@@ -15,7 +15,7 @@ import com.chunkconnector.ModInfo;
  *
  * <p>All three things drawn - the region curtain, the chunk map and the crosshair readout - live in
  * common/ now, because MC 1.21.9 settled on {@code LevelRenderState} for level rendering and
- * {@code GuiGraphics} was always the whole of what a HUD element needs. Both are vanilla, so the
+ * {@code GuiGraphicsExtractor} was always the whole of what a HUD element needs. Both are vanilla, so the
  * bodies have nothing loader-specific left in them and this class is pure wiring.
  */
 @EventBusSubscriber(modid = ModInfo.MODID, value = Dist.CLIENT)
@@ -40,9 +40,20 @@ public final class NeoForgeClientHooks {
     // class is abstract with one subclass per stage, and the bus refuses a listener registered
     // against the abstract parent - "Register a listener to one of its subclasses instead!" - which
     // is how the 1.21.5 jar came to be rejected on 1.21.8 despite every symbol in it resolving.
-    // Kept here rather than in common/ because it is a fact about NeoForge's bus, not about drawing.
+    // Kept here rather than in common/ because it is a fact about NeoForge's bus, not about drawing.    //
+    // 26.1 RESHUFFLED THE STAGES AND AfterParticles IS NOT AMONG THEM. The list went from eight
+    // named after what had just been drawn (sky, opaque blocks, entities, translucent blocks,
+    // tripwire, particles, weather, level) to eight named after vanilla's opaque/translucent
+    // "features" split: AfterSky, AfterOpaqueBlocks, AfterOpaqueFeatures, AfterTranslucentFeatures,
+    // AfterTranslucentBlocks, AfterTranslucentParticles, AfterWeather, AfterLevel.
+    //
+    // RegionHighlightRenderer's own comment states the requirement, and it picks the replacement
+    // without a judgement call: the last stage before weather. At 1.21.11 that was AfterParticles;
+    // here it is AfterTranslucentParticles, whose own javadoc says it fires after translucent
+    // particle features. Same position in the pipeline, same guarantee, different name.
+
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent.AfterParticles event) {
+    public static void onRenderLevel(RenderLevelStageEvent.AfterTranslucentParticles event) {
         RegionHighlightRenderer.renderLevel(event.getLevelRenderState(), event.getPoseStack());
     }
 

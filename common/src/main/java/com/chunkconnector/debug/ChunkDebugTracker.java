@@ -80,14 +80,14 @@ public class ChunkDebugTracker {
         byte[] states = new byte[span * span];
 
         for (int row = 0; row < span; row++) {
-            int chunkZ = centre.z - radius + row;
+            int chunkZ = centre.z() - radius + row;
             for (int column = 0; column < span; column++) {
-                int chunkX = centre.x - radius + column;
+                int chunkX = centre.x() - radius + column;
                 states[row * span + column] = stateOf(level, chunkX, chunkZ);
             }
         }
 
-        Net.toPlayer(player, new ChunkDebugPayload(true, centre.x, centre.z, radius, states));
+        Net.toPlayer(player, new ChunkDebugPayload(true, centre.x(), centre.z(), radius, states));
     }
 
     // The same reading the overlay is drawn from, for callers that want it as a value rather than
@@ -120,6 +120,6 @@ public class ChunkDebugTracker {
     @Nullable
     private ChunkHolder visibleHolder(ServerLevel level, int chunkX, int chunkZ) {
         // The visible map, not the updating one: it is the copy that is safe to read mid-tick.
-        return level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.asLong(chunkX, chunkZ));
+        return level.getChunkSource().chunkMap.getVisibleChunkIfPresent(ChunkPos.pack(chunkX, chunkZ));
     }
 }

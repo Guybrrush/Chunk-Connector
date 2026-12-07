@@ -25,7 +25,11 @@ base {
     archivesName = "${mod_id}-forge"
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Mojang ships Java 25 to end users from 26.1, so mods targeting it must too - 21 will not even
+// load. This is the first rung in the climb that changes the language level, and it changes it
+// for all three loaders at once: the JVM the game runs on is Minecraft's, not the loader's.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
 
 // THE SHARED SOURCE IS INCLUDED, NOT DEPENDED ON. See settings.gradle for why that is the only
 // arrangement that works across three toolchains.

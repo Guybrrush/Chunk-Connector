@@ -9,7 +9,7 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -124,15 +124,27 @@ public class AdminPanelScreen extends Screen {
         return this.height - TOP - BOTTOM_MARGIN;
     }
 
+    // 26.1 RENAMED GuiGraphics TO GuiGraphicsExtractor AND render() TO extractRenderState().
+    //
+    // This is the name catching up with what the class has done since 1.21.6: it no longer draws
+    // anything, it appends entries to a GuiRenderState that is submitted and drawn later. The
+    // Renderable interface declares extractRenderState now, so an override still called render
+    // compiles against nothing and fails @Override - which is exactly how this surfaced.
+    //
+    // The drawing calls moved with it: drawString -> text, drawCenteredString -> centeredText.
+    // Same parameters in the same order, same dropShadow default of true, so every call below is
+    // the same call under a new name. fill, enableScissor, disableScissor, guiWidth and guiHeight
+    // were left alone.
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+
 
         Component heading = selected == null
                 ? Component.literal(owners.size() + " owners, " + regions.size() + " regions")
                 : Component.literal("< " + selected.name() + " — " + selected.regions().size() + " regions");
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
-        graphics.drawString(this.font, heading, left(), 26, 0xFFAAAAAA);
+        graphics.centeredText(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
+        graphics.text(this.font, heading, left(), 26, 0xFFAAAAAA);
 
         int listTop = TOP;
         int listBottom = this.height - BOTTOM_MARGIN;
@@ -147,12 +159,12 @@ public class AdminPanelScreen extends Screen {
         graphics.disableScissor();
 
         if (rowCount() == 0) {
-            graphics.drawCenteredString(this.font, Component.literal("No linked regions"),
+            graphics.centeredText(this.font, Component.literal("No linked regions"),
                     this.width / 2, listTop + 12, 0xFF888888);
         }
     }
 
-    private void renderOwners(GuiGraphics graphics, int mouseX, int mouseY, int listTop) {
+    private void renderOwners(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int listTop) {
         for (int i = 0; i < owners.size(); i++) {
             Owner owner = owners.get(i);
             int y = rowY(listTop, i);
@@ -161,15 +173,15 @@ public class AdminPanelScreen extends Screen {
             }
             boolean hovered = hovering(mouseX, mouseY, left(), y, right(), y + ROW_HEIGHT - 2, listTop);
             graphics.fill(left(), y, right(), y + ROW_HEIGHT - 2, hovered ? ROW_HOVER : ROW_BACKGROUND);
-            graphics.drawString(this.font, owner.name(), left() + 6, y + 6, 0xFFFFFFFF);
+            graphics.text(this.font, owner.name(), left() + 6, y + 6, 0xFFFFFFFF);
 
             String summary = owner.chunks() + " chunks · " + owner.regions().size() + " regions";
-            graphics.drawString(this.font, summary,
+            graphics.text(this.font, summary,
                     right() - 6 - this.font.width(summary), y + 6, 0xFFBBBBBB);
         }
     }
 
-    private void renderRegions(GuiGraphics graphics, int mouseX, int mouseY, int listTop) {
+    private void renderRegions(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int listTop) {
         for (int i = 0; i < selected.regions().size(); i++) {
             AdminDataPayload.Entry region = selected.regions().get(i);
             int y = rowY(listTop, i);
@@ -180,8 +192,8 @@ public class AdminPanelScreen extends Screen {
 
             String label = region.size() + " chunks  "
                     + region.dimension().getPath() + "  @ " + (region.anchorX() * 16) + ", " + (region.anchorZ() * 16);
-            graphics.drawString(this.font, label, left() + 6, y + 6, 0xFFFFFFFF);
-            graphics.drawString(this.font, region.state(), left() + 6 + this.font.width(label) + 8, y + 6,
+            graphics.text(this.font, label, left() + 6, y + 6, 0xFFFFFFFF);
+            graphics.text(this.font, region.state(), left() + 6 + this.font.width(label) + 8, y + 6,
                     stateColour(region.state()));
 
             action(graphics, mouseX, mouseY, listTop, goBounds(y), "Go", ACTION);
@@ -191,13 +203,13 @@ public class AdminPanelScreen extends Screen {
         }
     }
 
-    private void action(GuiGraphics graphics, int mouseX, int mouseY, int listTop,
+    private void action(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int listTop,
                         int[] bounds, String label, int colour) {
         boolean hovered = hovering(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3], listTop);
         graphics.fill(bounds[0], bounds[1], bounds[2], bounds[3],
                 hovered && colour == ACTION ? ACTION_HOVER : colour);
         int centre = (bounds[0] + bounds[2]) / 2;
-        graphics.drawCenteredString(this.font, label, centre, bounds[1] + 4, 0xFFFFFFFF);
+        graphics.centeredText(this.font, label, centre, bounds[1] + 4, 0xFFFFFFFF);
     }
 
     private int[] goBounds(int y) {

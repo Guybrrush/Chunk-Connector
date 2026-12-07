@@ -4,9 +4,9 @@ import com.mojang.blaze3d.framegraph.FramePass;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.LevelTargetBundle;
-import net.minecraft.client.renderer.state.LevelRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraftforge.client.FramePassManager;
 import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
@@ -67,29 +67,47 @@ public final class ForgeClientHooks {
     // readsAndWrites fifteen times, and calls disableCulling exactly never. Forge inserts its
     // passes last of all, so main's current handle is the one late_debug wrote, and taking it
     // makes this pass the final writer of main - the keep-seed - which also puts the curtain over
-    // everything the frame has drawn. That is a touch later than the AfterParticles stage the
-    // NeoForge module draws in, which is a claim about where a translucent curtain looks right,
-    // so the screenshots decide it rather than the graph.
+    // everything the frame has drawn. That is a touch later than the stage the NeoForge module
+    // draws in, which is a claim about where a translucent curtain looks right, so the screenshots
+    // decide it rather than the graph.
     //
-    // AN ANONYMOUS CLASS, NOT A LAMBDA. PassDefinition is not reliably a functional interface:
-    // on 60.0.19, the measured floor, all four of its methods are default, and
-    // executes(LevelRenderState) only becomes abstract later in the line. A lambda needs exactly
-    // one abstract method and binds to whichever one that is at COMPILE time; overriding by name
-    // needs only the methods to exist, which is the weaker claim and the true one here.
+    // AN ANONYMOUS CLASS, NOT A LAMBDA, and the reason moved rather than went away. On Forge 60
+    // PassDefinition was not reliably a functional interface at all - on 60.0.19 all four of its
+    // methods were default, and executes(LevelRenderState) only became abstract later in the line,
+    // so a lambda would have bound to whichever method was abstract at COMPILE time. On 64 it IS a
+    // functional interface: executes is the single abstract method.
+    //
+    // A lambda is still wrong here, for the simpler reason that this pass needs TWO methods. The
+    // extracts override below is what keeps the pass from being culled, and a lambda can only
+    // supply executes. Overriding by name needs only the methods to exist, which is the weaker
+    // claim and the true one on both lines.
     private static final class RegionPass implements FramePassManager.PassDefinition {
 
-        // targets() IS DEPRECATED FOR REMOVAL since 1.21.10, and overridden regardless: it is the
-        // one method the whole admitted range actually reaches. 60.0.19 calls
-        // extracts(bundle, pass) and 60.1.18 calls extracts(bundle, pass, deltaTracker), and on
-        // both builds that default delegates straight here. Overriding the undeprecated
-        // three-argument extracts instead would declare nothing on 60.0.19, where it does not
-        // exist - the pass would go back to being culled across the older half of the range,
-        // which is the very bug this is fixing. When Forge does remove targets(), the two
-        // extracts defaults have to start doing something else, and what replaces this is then a
-        // thing to measure rather than guess at now.
-        @SuppressWarnings("removal")
+        // FORGE 64 REMOVED targets(), WHICH THE COMMENT THIS REPLACES HAD ANTICIPATED.
+        //
+        // The branch before this one overrode targets(LevelTargetBundle, FramePass) because it was
+        // the one method the whole Forge 60 range reached: 60.0.19 had no three-argument extracts
+        // at all, so overriding that instead would have declared nothing there and let the pass be
+        // culled across the older half of the range. It said that when Forge removed targets() the
+        // replacement would be a thing to measure. Measured, from 64.1.6's own sources:
+        //
+        //   extracts(bundle, pass)                 deprecated, forRemoval, since 26.2
+        //   extracts(bundle, pass, deltaTracker)   defaults to delegating to the two-argument one
+        //   executes(state)                        abstract
+        //
+        // and insertForgePasses calls the THREE-argument one directly, so that is what to override.
+        // The old reason for preferring the deprecated overload was a floor this branch does not
+        // have: Forge 64 is the first build line of 26.1.2 and the three-argument form is in all of
+        // it. Which build of 64 is actually the floor is still floor-probe's question, not this
+        // file's - but on both candidates the method exists.
+        //
+        // WHAT IT WRITES IS UNCHANGED, and that part is not cosmetic. Forge's own javadoc now spells
+        // out what cost a run to find here: a pass that binds no target is reachable from nothing,
+        // identifyPassesToKeep drops its Runnable, and the curtain silently never draws. Writing
+        // main is both the required fallback binding and what puts the curtain over everything the
+        // frame has already drawn.
         @Override
-        public void targets(LevelTargetBundle bundle, FramePass pass) {
+        public void extracts(LevelTargetBundle bundle, FramePass pass, DeltaTracker deltaTracker) {
             bundle.main = pass.readsAndWrites(bundle.main);
         }
 
@@ -103,7 +121,7 @@ public final class ForgeClientHooks {
         event.getLayeredDraw().add(REGION_PASS, ForgeClientHooks::renderGui);
     }
 
-    private static void renderGui(GuiGraphics graphics, DeltaTracker deltaTracker) {
+    private static void renderGui(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         ChunkDebugOverlay.renderGui(graphics);
         RegionReadout.renderGui(graphics);
     }

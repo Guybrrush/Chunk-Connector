@@ -1,11 +1,34 @@
 // The Fabric jar.
 //
-// Loom, which is a third toolchain again - neither ModDevGradle nor ForgeGradle. The one choice
-// here that matters is officialMojangMappings(): with it the shared source in common/ compiles
-// unchanged, because it sees the same Minecraft names the other two modules see. Yarn would rename
-// every class and method, and common/ would stop being the same files and become a parallel copy.
+// Loom, which is a third toolchain again - neither ModDevGradle nor ForgeGradle.
+//
+// 26.1 IS THE FIRST UNOBFUSCATED MINECRAFT, AND THAT CHANGES WHICH LOOM THIS IS.
+//
+// Mojang's version manifest for 1.21.11 lists client_mappings and server_mappings; for 26.1.2 it
+// lists neither, because there is nothing left to deobfuscate - the jar ships Mojang's own names,
+// parameter names included. Checked on the manifests rather than taken from a release note.
+//
+// So Loom split into two plugins, and the id below is the one that matters:
+//
+//     net.fabricmc.fabric-loom        non-obfuscated versions, 26.1 and newer   <- this
+//     net.fabricmc.fabric-loom-remap  obfuscated versions, 1.21.11 and older
+//     fabric-loom                     the old short id, now an alias of -remap
+//
+// The branch before this one said `id 'fabric-loom'` and got the remapping plugin by default. Here
+// that plugin fails at CONFIGURATION time, before a single source file is read: "Failed to find
+// official mojang mappings for 26.1.2". Which is a good failure - it names the missing input
+// rather than producing a jar remapped against nothing.
+//
+// Three consequences follow, all of them below: there is no `mappings` dependency, `mod*`
+// configurations become the plain Gradle ones, and `jar` is the finished artifact rather than
+// `remapJar`. The version is unchanged - 1.19.7 publishes both ids.
+//
+// What does NOT change is why this module can share common/ at all. That used to be
+// officialMojangMappings() making Loom agree with the other two toolchains about every name; now
+// the game agrees with all three on its own, and Yarn - which would have renamed everything and
+// forked common/ into a parallel copy - is no longer offered either way.
 plugins {
-    id 'fabric-loom' version '1.19.7'
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
     id 'idea'
 }
 
@@ -23,7 +46,11 @@ base {
     archivesName = "${mod_id}-fabric"
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Mojang ships Java 25 to end users from 26.1, so mods targeting it must too - 21 will not even
+// load. This is the first rung in the climb that changes the language level, and it changes it
+// for all three loaders at once: the JVM the game runs on is Minecraft's, not the loader's.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
 
 // THE SHARED SOURCE IS INCLUDED, NOT DEPENDED ON. See settings.gradle.
 sourceSets.main.java.srcDir '../common/src/main/java'
@@ -44,9 +71,14 @@ dependencies {
     // it comes from. compileOnly: annotations are not needed at runtime and are not shipped.
     compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
     minecraft "com.mojang:minecraft:${minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    // NO `mappings` LINE, and no replacement for it - see the plugin comment. The non-remapping
+    // plugin has no mappings configuration to put one in.
+    //
+    // `implementation` rather than `modImplementation` for the same reason: the mod* configurations
+    // exist to remap a dependency's own bytecode out of intermediary on the way in, and with
+    // nothing obfuscated there is nothing to remap.
+    implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

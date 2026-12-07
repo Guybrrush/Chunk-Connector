@@ -58,7 +58,7 @@ public class ChunkConnectorEvents {
             return;
         }
         RegionEditor.unlink((ServerLevel) event.getLevel(), player,
-                new ChunkPos(event.getPos()), Services.activator());
+                ChunkPos.containing(event.getPos()), Services.activator());
     }
 
     // Tickets are runtime state, never saved. Releasing them on shutdown means a reload starts

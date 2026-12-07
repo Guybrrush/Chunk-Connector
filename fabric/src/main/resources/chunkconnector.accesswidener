@@ -1,4 +1,9 @@
-accessWidener v2 named
+accessWidener v2 official
+
+# `official` RATHER THAN `named`, AND ONLY FROM 26.1. The non-remapping Loom refuses a `named`
+# widener outright - "Expected official namespace for access widener entry, found: named" - at
+# configuration time. With the game unobfuscated the two namespaces hold the same names, so the
+# entry below is unchanged; only the declared namespace moved.
 
 # See the Forge module's accesstransformer.cfg for why this is needed: NeoForge publishes this
 # method, vanilla keeps it protected, and common/ was written against NeoForge.
