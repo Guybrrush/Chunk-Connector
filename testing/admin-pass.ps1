@@ -26,7 +26,11 @@ param(
     [int]    $Port = 25800
 )
 
+# Version 3 so that reading a property or key that does not exist throws instead of returning
+# $null - see twoplayer-pass.ps1, where a mistyped key turned a passing check into a failing one
+# with a plausible-looking zero printed next to it.
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 3
 
 $client = New-Object System.Net.Sockets.TcpClient
 $client.Connect($HarnessHost, $Port)

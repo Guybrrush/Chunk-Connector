@@ -46,7 +46,11 @@ param(
     [int]    $ServerPort = 25566
 )
 
+# Version 3 so that reading a property or key that does not exist throws instead of returning
+# $null - see twoplayer-pass.ps1, where a mistyped key turned a passing check into a failing one
+# with a plausible-looking zero printed next to it.
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 3
 
 $client = New-Object System.Net.Sockets.TcpClient
 $client.Connect($HarnessHost, $Port)
@@ -122,26 +126,19 @@ function Config-Candidates {
     }
 }
 
-# Reconnect, and wait for the world rather than for a fixed number of seconds. A connect that is
-# still on the connecting screen answers `status` perfectly happily with level=none.
-function Join-Server {
-    Send-Verb 'leave' | Out-Null
-    $title = $false
-    for ($i = 0; $i -lt 60 -and -not $title; $i++) {
-        Start-Sleep -Milliseconds 500
+# THE RUNNER HAS ALREADY CONNECTED THIS CLIENT, so this only confirms it rather than doing it.
+#
+# Connecting used to happen here, which put a second implementation of connect-and-wait-for-the-
+# world in PowerShell beside the one in server.sh - and only the bash one knew how to check that
+# the operator grant had taken. The runner owns both halves now; this is the assertion that it
+# worked, which is still worth making because everything below depends on it.
+function Confirm-Joined {
+    for ($i = 0; $i -lt 40; $i++) {
         $s = Send-Verb 'status' -Quiet
-        if ($s -match 'level=none') { $title = $true }
-    }
-    if (-not $title) { throw 'client never came back to the title screen before connecting' }
-
-    Send-Verb ("connect {0}:{1}" -f $HarnessHost, $ServerPort) | Out-Null
-    $joined = $false
-    for ($i = 0; $i -lt 120 -and -not $joined; $i++) {
+        if ($s -match 'level=minecraft:overworld' -and $s -match 'screen=none') { return $true }
         Start-Sleep -Milliseconds 500
-        $s = Send-Verb 'status' -Quiet
-        if ($s -match 'level=minecraft:overworld' -and $s -match 'screen=none') { $joined = $true }
     }
-    return $joined
+    return $false
 }
 
 "=== server pass, phase $Phase, $Loader ==="
@@ -152,10 +149,12 @@ Send-Verb 'opt pauseonlostfocus false' | Out-Null
 if ($Phase -eq 1) {
 
     '--- 1. the client reaches a dedicated server --------------------'
-    $joined = Join-Server
+    $joined = Confirm-Joined
     Check 'the client is in a world served by another process' $joined 'never reported being in the overworld'
     if (-not $joined) {
         "  FAIL-FAST: nothing below can be measured without a connection"
+        # A deliberate ending still counts as finishing - see the sentinel at the foot of this file.
+        'PASS-COMPLETE'
         "  $($script:Failures) failure(s)"
         exit 1
     }
@@ -245,9 +244,11 @@ if ($Phase -eq 1) {
     # assertion single player cannot make: a dedicated server's shutdown is its own save path, and
     # a store that is never written looks exactly like one that is never read until something
     # reloads it from disk.
-    $joined = Join-Server
-    Check 'the client reconnected to the restarted server' $joined 'never reported being in the overworld'
+    $joined = Confirm-Joined
+    Check 'the client is in the restarted server' $joined 'never reported being in the overworld'
     if (-not $joined) {
+        # A deliberate ending still counts as finishing - see the sentinel at the foot of this file.
+        'PASS-COMPLETE'
         "  $($script:Failures) failure(s)"
         exit 1
     }
@@ -264,3 +265,7 @@ if ($Phase -eq 1) {
 if ($script:Failures -eq 0) { "  all checks passed" } else { "  $($script:Failures) failure(s)" }
 $writer.Close()
 $client.Close()
+
+# See twoplayer-pass.ps1: the runner refuses a result that does not end with this, because a
+# script that dies halfway otherwise reads as a green run with fewer checks in it.
+'PASS-COMPLETE'
