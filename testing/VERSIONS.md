@@ -172,11 +172,19 @@ pass now prints the whole region table on every read so it stays visible.
 | | loading | visual | admin | neighbour | server | two-player |
 |---|---|---|---|---|---|---|
 | NeoForge 21.10.64 | 20 | 14 | 15 | 10 | 9 | 10 |
-| Forge 1.21.10-60.1.18 | 20 | 14 | 15 | 10 | — | 10 |
-| Fabric 0.138.4+1.21.10 | 20 | 14 | 15 | 10 | — | 10 |
+| Forge 1.21.10-60.1.18 | 20 | 14 | 15 | 10 | 9 | 10 |
+| Fabric 0.138.4+1.21.10 | 20 | 14 | 15 | 10 | 9 | 10 |
 
-The server pass is NeoForge-only so far: it asserts against the config file each loader writes,
-and the Forge and Fabric candidate paths are in the script but have not been run.
+**Three loaders, three different places for the server's config** — measured on a dedicated
+server, which is the only place the difference is observable at all:
+
+| NeoForge | `run-server/config/chunkconnector-server.toml` | one file, beside the server jar, shared by every world |
+| Forge | `run-server/<world>/serverconfig/chunkconnector-server.toml` | one per world |
+| Fabric | `run-server/<world>/serverconfig/chunkconnector-server.json` | one per world, JSON |
+
+All three register the config the same way. They simply resolve it differently, and a NeoForge
+server therefore cannot give two worlds different settings. The README documents the first two
+from single-player measurements; Fabric's was not written down anywhere until this pass ran on it.
 
 The sentence and table above record the earlier climb, with the pre-convergence scripts, and are
 left as they were measured.
