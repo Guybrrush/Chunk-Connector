@@ -32,6 +32,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
+# The panel's layout and the inspect reader, shared with server-pass so the two cannot drift.
+. (Join-Path $PSScriptRoot 'panel.ps1')
+. (Join-Path $PSScriptRoot 'regions.ps1')
+
 $client = New-Object System.Net.Sockets.TcpClient
 $client.Connect($HarnessHost, $Port)
 $stream = $client.GetStream()
@@ -66,69 +70,18 @@ function Get-Inspect {
     return ($body -split '\\n') | Where-Object { $_ -match '\[ckc\]' }
 }
 
-function Region-Count {
-    param([string[]] $Lines)
-    $line = $Lines | Where-Object { $_ -match 'region 1/' } | Select-Object -First 1
-    if (-not $line) { return 0 }
-    $m = [regex]::Match($line, 'chunks=(\d+)')
-    if (-not $m.Success) { return 0 }
-    return [int] $m.Groups[1].Value
-}
-
-# ------------------------------------------------- the panel's layout, mirrored
+# ------------------------------------------------- the panel and the inspect reader, shared
 #
-# These are AdminPanelScreen's own rules, restated. Mirroring them is the price of driving a
-# screen that hand-draws its rows: they are hit-tested in mouseClicked rather than being widgets,
-# so there is nothing to ask for their bounds. If the panel is relaid out, the `handled` checks
-# below fail at the click rather than silently clicking the wrong thing.
+# Both used to live here in full. They are in panel.ps1 and regions.ps1 now, dot-sourced at the
+# top of this file, because server-pass drives the same screen across a real socket and reads the
+# same command's output - and two copies of a rule is one copy that can go stale without anything
+# failing. The reasoning for mirroring AdminPanelScreen's layout at all, the arithmetic trap in
+# the click targets, and the hash-order bug that made the old Region-Count a coin toss all moved
+# with them.
 #
-# GUI UNITS, NOT PIXELS. A screen is laid out in the window divided by the GUI scale, and every
-# number here is in those units. The harness takes the same units and echoes the pixel equivalent
-# so a mix-up shows up in the log.
-
-$ROW_HEIGHT = 20
-$TOP = 38
-
-function Gui-Size {
-    $s = Send-Verb 'status' -Quiet
-    if ($s -notmatch 'window=(\d+)x(\d+)') { throw "status gave no window size: $s" }
-    $winW = [int] $Matches[1]
-    $winH = [int] $Matches[2]
-    if ($s -notmatch 'guiScale=([\d.]+)') { throw "status gave no gui scale: $s" }
-    $scale = [double] $Matches[1]
-    # Minecraft rounds the scaled size UP, so a window that does not divide evenly still covers
-    # its last row of pixels. Matching that matters at odd window sizes and nowhere else.
-    return @{
-        W     = [int] [math]::Ceiling($winW / $scale)
-        H     = [int] [math]::Ceiling($winH / $scale)
-        Scale = $scale
-    }
-}
-
-function Panel-Left   { param($g) return [math]::Max(20, [math]::Floor($g.W / 2) - 180) }
-function Panel-Right  { param($g) return [math]::Min($g.W - 20, [math]::Floor($g.W / 2) + 180) }
-function Row-Y        { param($i) return $TOP + $i * $ROW_HEIGHT }
-
-# Click targets, each the middle of the box AdminPanelScreen hit-tests.
-#
-# The inner brackets are not decoration: PowerShell binds the comma TIGHTER than +, so
-# `@(a + 40, b + 9)` means `a + (40, b) + 9` and quietly builds a two-element array of the wrong
-# thing. Spelt out, it fails at the arithmetic instead.
-function Row-Point    { param($g, $i) return @((((Panel-Left $g) + 40)),  (((Row-Y $i) + 9))) }
-function Go-Point     { param($g, $i) return @((((Panel-Right $g) - 92)), (((Row-Y $i) + 9))) }
-function Delete-Point { param($g, $i) return @((((Panel-Right $g) - 37)), (((Row-Y $i) + 9))) }
-
-function Click-At {
-    param($Point, [string] $What, [bool] $ExpectHandled = $true)
-    $reply = Send-Verb ("mouse {0} {1}" -f $Point[0], $Point[1]) -Quiet
-    $handled = [bool] ($reply -match 'handled=True')
-    # Written to the host, not returned. Check emits its PASS or FAIL line onto the output stream,
-    # and anything a function leaves on that stream is part of its return value - so without this
-    # the caller's `$reply` is an array of [the pass line, the reply], the PASS lines vanish into
-    # whatever the caller does with it, and the next -match quietly operates on the wrong thing.
-    Check $What ($handled -eq $ExpectHandled) "reply: $reply" | Write-Host
-    return $reply
-}
+# Assert-Panel-Host is called here rather than at the dot-source, because the functions it checks
+# for are defined above it and a guard that runs before its subject exists always fails.
+Assert-Panel-Host
 
 # ---------------------------------------------------------------- setup
 
