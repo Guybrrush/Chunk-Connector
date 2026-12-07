@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -17,18 +19,39 @@ import com.chunkconnector.network.RegionSyncPayload;
 
 // The client's picture of the regions in its current dimension. Replaced wholesale on every sync
 // rather than patched, so it cannot drift out of step with the server's view.
+//
+// READ FROM THE RENDER THREAD, WRITTEN FROM WHICHEVER THREAD THE LOADER HANDS IT OVER ON, and
+// that is not a theoretical distinction - it crashed.
+//
+// The three loaders do not agree on where a client disconnect is announced. NeoForge and Forge
+// fire ClientPlayerNetworkEvent.LoggingOut from Minecraft.disconnect(), on the main thread.
+// Fabric's ClientPlayConnectionEvents.DISCONNECT comes off the netty thread when the connection
+// drops. So a server shutting down while the player stands in a region with the linker out wiped
+// this cache in the middle of the render thread's iteration of it, and the client died with a
+// ConcurrentModificationException inside RegionHighlightRenderer - on Fabric only, from a bug
+// that is nobody's fault but this class's.
+//
+// "Replaced wholesale" is now literally true rather than nearly true. It used to mean clear() and
+// refill THE SAME ArrayList, which is a window during which the list is neither the old contents
+// nor the new ones, and the renderer is holding an iterator over it. Now every update builds new
+// collections and swaps a single reference. A reader takes one look at that reference and then
+// owns an immutable snapshot that nothing will touch: it sees all of the old state or all of the
+// new, never the gap between them, and no amount of thread interleaving can produce a third
+// answer.
+//
+// This is also why the two collections live in one record rather than in two volatile fields.
+// Swapping them one after the other would leave a window where the region list is new and the
+// chunk index is still old - harmless-looking, and exactly the kind of inconsistency that shows
+// up once a month as a highlight drawn in the wrong place.
 public final class ClientRegionCache {
-    private static final List<Entry> REGIONS = new ArrayList<>();
 
-    // A primitive-keyed map, because the chunk map overlay looks a chunk up once per cell per
-    // frame - 4225 of them at radius 32. A Map<Long, Entry> boxes the key on every one of those,
-    // which is a quarter of a million throwaway Longs a second for nothing. fastutil ships with
-    // Minecraft and is what the game itself uses for exactly this.
-    private static final Long2ObjectOpenHashMap<Entry> BY_CHUNK = new Long2ObjectOpenHashMap<>();
+    private record Snapshot(List<Entry> regions, Long2ObjectMap<Entry> byChunk, int maxRegionSize) {
+    }
 
-    // Server config, so it arrives with the sync rather than being guessed at. Zero until the first
-    // one lands, which the readout treats as "not known yet" rather than printing n/0.
-    private static int maxRegionSize;
+    private static final Snapshot EMPTY =
+            new Snapshot(List.of(), Long2ObjectMaps.emptyMap(), 0);
+
+    private static volatile Snapshot current = EMPTY;
 
     // chunks is kept for iteration and members for lookup: the highlight walks every chunk and
     // asks about each of its four neighbours, so a membership test runs four times per chunk per
@@ -44,10 +67,13 @@ public final class ClientRegionCache {
         }
     }
 
+    // A primitive-keyed map, because the chunk map overlay looks a chunk up once per cell per
+    // frame - 4225 of them at radius 32. A Map<Long, Entry> boxes the key on every one of those,
+    // which is a quarter of a million throwaway Longs a second for nothing. fastutil ships with
+    // Minecraft and is what the game itself uses for exactly this.
     public static void accept(RegionSyncPayload payload) {
-        REGIONS.clear();
-        BY_CHUNK.clear();
-        maxRegionSize = payload.maxRegionSize();
+        List<Entry> regions = new ArrayList<>(payload.regions().size());
+        Long2ObjectOpenHashMap<Entry> byChunk = new Long2ObjectOpenHashMap<>();
         for (RegionSyncPayload.Entry raw : payload.regions()) {
             List<ChunkPos> chunks = new ArrayList<>(raw.chunks().length);
             LongSet members = new LongOpenHashSet(raw.chunks().length);
@@ -55,22 +81,29 @@ public final class ClientRegionCache {
                 chunks.add(new ChunkPos(packed));
                 members.add(packed);
             }
-            Entry entry = new Entry(raw.id(), raw.ownerName(), raw.ownedByViewer(), chunks, members,
-                    colourFor(raw.id()));
-            REGIONS.add(entry);
+            Entry entry = new Entry(raw.id(), raw.ownerName(), raw.ownedByViewer(),
+                    List.copyOf(chunks), members, colourFor(raw.id()));
+            regions.add(entry);
             for (long packed : raw.chunks()) {
-                BY_CHUNK.put(packed, entry);
+                byChunk.put(packed, entry);
             }
         }
+        // The one write. Everything above is local until this line, so no reader can see a
+        // half-built picture no matter which thread this is running on.
+        current = new Snapshot(List.copyOf(regions), byChunk, payload.maxRegionSize());
     }
 
+    // The caller gets an immutable snapshot, not a view. Iterating it is safe while a sync
+    // lands: the list it is walking is no longer the one the cache will answer with, and nothing
+    // mutates it. A frame drawn across an update shows the state from when it started, which is
+    // the correct answer to "what did the client know when this frame began".
     public static List<Entry> regions() {
-        return REGIONS;
+        return current.regions();
     }
 
     @Nullable
     public static Entry at(ChunkPos pos) {
-        return BY_CHUNK.get(pos.toLong());
+        return current.byChunk().get(pos.toLong());
     }
 
     // By coordinate, for the highlight renderer. It asks about a neighbouring chunk up to four
@@ -78,19 +111,17 @@ public final class ClientRegionCache {
     // unpacked again on the next line.
     @Nullable
     public static Entry at(int chunkX, int chunkZ) {
-        return BY_CHUNK.get(ChunkPos.asLong(chunkX, chunkZ));
+        return current.byChunk().get(ChunkPos.asLong(chunkX, chunkZ));
     }
 
     // Leaving a world has to wipe this, or the next world joined would be drawn with the previous
     // one's regions until its first sync arrives.
     public static void clear() {
-        REGIONS.clear();
-        BY_CHUNK.clear();
-        maxRegionSize = 0;
+        current = EMPTY;
     }
 
     public static int maxRegionSize() {
-        return maxRegionSize;
+        return current.maxRegionSize();
     }
 
     // A stable colour per region, derived from its id so it survives relogs and never shuffles
