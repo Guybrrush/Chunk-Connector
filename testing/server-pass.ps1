@@ -171,9 +171,9 @@ if ($Phase -eq 1) {
 
     '--- 3. the server materialised its own config -------------------'
     $found = @(Config-Candidates $Loader | Where-Object { Test-Path $_ })
-    Check 'the mod wrote a server config for a world no client owns' ($found.Count -ge 1) `
+    Check 'the mod wrote a server config for a world no client owns' (@($found).Count -ge 1) `
         ("none of: " + ((Config-Candidates $Loader) -join ', '))
-    if ($found.Count) { "  at $($found[0])" }
+    if (@($found).Count) { "  at $($found[0])" }
 
     '--- 4. a region built over a network connection -----------------'
     # Same two chunks and the same flat-world ground level as admin-pass, so the coordinates are

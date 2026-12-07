@@ -251,7 +251,7 @@ foreach ($name in @('chunkconnector-server.toml', 'chunkconnector-synced.toml'))
         $removed += $name
     }
 }
-if ($removed.Count) { "  removed the previous run's config ($($removed -join ', '))" }
+if (@($removed).Count) { "  removed the previous run's config ($($removed -join ', '))" }
 else { '  no previous config to remove' }
 Send-Verb 'world ckc-loading flat 0' | Out-Null
 "  world ready after $(Wait-ForWorld) ticks"
@@ -331,7 +331,7 @@ Check 'the Connector is in hand before anything is linked' `
 $log = Join-Path $RunDir 'logs/latest.log'
 $complaints = Get-ModComplaints $log
 Check 'the mod loaded its own resources and data without complaint' `
-    ($complaints.Count -eq 0) ("first: " + ($complaints | Select-Object -First 1))
+    (@($complaints).Count -eq 0) ("first: " + ($complaints | Select-Object -First 1))
 
 '--- building a six chunk line at (100,100)..(100,105) ------------'
 #
@@ -446,7 +446,7 @@ Send-Verb 'wait 20' | Out-Null
 # back. Last on purpose: it is the only scenario here that cannot be undone.
 # Where the log stands now, so the reload can be judged on what it adds rather than on
 # everything the session has ever said.
-$logMark = if (Test-Path $log) { (Get-Content $log).Count } else { 0 }
+$logMark = if (Test-Path $log) { @(Get-Content $log).Count } else { 0 }
 Send-Verb 'leave' | Out-Null
 Wait-ForTitle
 
@@ -581,8 +581,14 @@ Check 'the reloaded region is at the same coordinates it was built at' `
 # counts looking right and the log saying otherwise.
 $reloadComplaints = Get-ModComplaints $log $logMark
 Check 'reopening the world logged nothing about this mod' `
-    ($reloadComplaints.Count -eq 0) ("first: " + ($reloadComplaints | Select-Object -First 1))
+    (@($reloadComplaints).Count -eq 0) ("first: " + ($reloadComplaints | Select-Object -First 1))
 
 ''
 if ($script:Failures -eq 0) { 'ALL ASSERTIONS PASSED' } else { ("FAILURES: " + $script:Failures) }
 $client.Close()
+
+# THE LAST THING THIS PASS DOES, so a runner can tell a finished run from one that died partway.
+# PASS and FAIL counts cannot make that distinction: a pass that dies after four checks reads from
+# outside as a green four-check run, and one did - strict mode stopped this script at an unguarded
+# .Count and the runner reported "OK ... green" over two checks of the twenty it contains.
+'PASS-COMPLETE'

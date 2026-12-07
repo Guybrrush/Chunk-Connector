@@ -165,9 +165,9 @@ Send-Verb 'tp 1608 -60 1608 0 0' -Quiet | Out-Null
 Send-Verb 'wait 160' -Quiet | Out-Null
 $regions = All-Regions (Get-Inspect)
 Check 'the diagonal touch left TWO regions, not one merged one' `
-    ($regions.Count -eq 2) ("regions=" + $regions.Count)
+    (@($regions).Count -eq 2) ("regions=" + @($regions).Count)
 Check 'each has its two chunks' `
-    (($regions | Where-Object { $_.Chunks -eq 2 }).Count -eq 2) `
+    (@($regions | Where-Object { $_.Chunks -eq 2 }).Count -eq 2) `
     (($regions | ForEach-Object { $_.Chunks }) -join ',')
 
 # ------------------------------------------------------- the invariant
@@ -192,13 +192,13 @@ foreach ($stop in $stops) {
     Send-Verb ("tp 1608 -60 {0} 0 0" -f $stop.Z) -Quiet | Out-Null
     Send-Verb 'wait 200' -Quiet | Out-Null
     $regions = All-Regions (Get-Inspect)
-    if ($regions.Count -ne 2) {
-        Check ("two regions still present at " + $stop.Label) $false ("regions=" + $regions.Count)
+    if (@($regions).Count -ne 2) {
+        Check ("two regions still present at " + $stop.Label) $false ("regions=" + @($regions).Count)
         continue
     }
     $bad = $regions | Where-Object { -not (Is-Coherent $_) }
     Check ("no region is split across tick levels at " + $stop.Label) `
-        ($bad.Count -eq 0) `
+        (@($bad).Count -eq 0) `
         (($bad | ForEach-Object { Describe $_ }) -join ' | ')
 }
 
@@ -211,9 +211,15 @@ Send-Verb 'wait 200' -Quiet | Out-Null
 $regions = All-Regions (Get-Inspect)
 $awake = $regions | Where-Object { $_.Unloaded -ne $_.Chunks }
 Check 'both regions are fully unloaded once nobody is near either' `
-    ($regions.Count -eq 2 -and $awake.Count -eq 0) `
+    (@($regions).Count -eq 2 -and @($awake).Count -eq 0) `
     (($regions | ForEach-Object { Describe $_ }) -join ' | ')
 
 ''
 if ($script:Failures -eq 0) { 'ALL NEIGHBOUR ASSERTIONS PASSED' } else { ("FAILURES: " + $script:Failures) }
 $client.Close()
+
+# THE LAST THING THIS PASS DOES, so a runner can tell a finished run from one that died partway.
+# PASS and FAIL counts cannot make that distinction: a pass that dies after four checks reads from
+# outside as a green four-check run, and one did - strict mode stopped this script at an unguarded
+# .Count and the runner reported "OK ... green" over two checks of the twenty it contains.
+'PASS-COMPLETE'

@@ -199,7 +199,7 @@ Check 'B, who is not an operator, cannot run /ckc regions' `
 # THE SELF-CHECK. Without this, a B whose commands were broken for any other reason would pass
 # the assertion above and prove nothing about permissions.
 $bInspect = Get-Inspect $B 'B'
-Check 'B can still run the ungated /ckc inspect' ($bInspect.Count -ge 1) `
+Check 'B can still run the ungated /ckc inspect' (@($bInspect).Count -ge 1) `
     "no [ckc] lines came back for B"
 
 $aReg = A 'cmd ckc regions'
