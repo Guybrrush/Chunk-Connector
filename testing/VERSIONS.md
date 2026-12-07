@@ -128,7 +128,11 @@ instrument broke first".
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
 | 1.21.10 | 21.10.64 | yes | 9/9 | 8/8 | 14/14 |
-| 1.21.11 | 21.11.48 | — | | | | 37 compile errors, see below |
+| 1.21.11 | 21.11.48 | no | - | - | - |
+
+The 1.21.11 row, like the rest of this table, is from the climb on `1.21.10-multiloader` - 37
+compile errors against that branch's source, detailed below. It was ported on
+`1.21.11-multiloader`, which runs green on all three loaders across all six passes.
 
 **Re-measured after the passes converged.** The five scripts in `testing/` are byte-identical on
 every branch now, so their assertion counts are a property of the scripts rather than of this
@@ -183,9 +187,10 @@ because a jar compiled against 1.21.8 can still meet a `NoSuchMethodError` on 1.
 21.8, 21.10, 21.11 — so there is nothing between this branch and `1.21.10-multiloader` to argue
 about. The same gap sits at 1.21.6/1.21.7 below this one.
 
-For 1.21.10 see `1.21.10-multiloader`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4,
-`1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`. `1.21.8-neoforge` is the NeoForge-only
-branch this one supersedes for NeoForge, and still the place its own climb is recorded.
+For 1.21.10 see `1.21.10-multiloader`; for 1.21.11, `1.21.11-multiloader`; for 1.21.5,
+`1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
+`1.21.1-neoforge`. `1.21.8-neoforge` is the NeoForge-only branch this one supersedes for
+NeoForge, and still the place its own climb is recorded.
 
 The screenshots were looked at, not just counted. The curtain renders correctly against real
 terrain — occluded by a hillside, depth and transparency intact — so the render pipeline
@@ -330,19 +335,35 @@ The rest:
 | `RenderLevelStageEvent` lost `getCamera()` to the render-state refactor | `getLevelRenderState().cameraRenderState.pos` |
 | `GuiEventListener` replaced loose primitives with event records | `mouseClicked(MouseButtonEvent, boolean)` |
 
-### Why 1.21.11 fails
+### Why 1.21.11 failed from 1.21.10
 
-37 errors, and they are not about chunks at all. `net.minecraft.resources.ResourceLocation` moved
-package, taking 20 of them, and `RenderType`, `RenderStateShard` and `Util` moved with it. The
+37 errors, and they are not about chunks at all. `net.minecraft.resources.ResourceLocation` is
+gone, taking 20 of them, and `RenderType`, `RenderStateShard` and `Util` are gone with it. The
 permission API changed too: `ServerPlayer.hasPermissions(int)` and `CommandSourceStack
 .hasPermission(int)` are both gone, which touches every `AdminService` entry point and the
 command tree.
+
+**"Gone" is as far as this measurement reaches, and an earlier version of this section went
+further than it should have.** It said `ResourceLocation` had "moved package", and that the other
+three "moved with it". Of the four that is true of exactly two. `ResourceLocation` was *renamed*
+to `Identifier` inside the package it was already in. `RenderStateShard` was *deleted* outright,
+and a porter following that sentence would have gone looking for a package that does not exist.
+Only `RenderType` and `Util` actually moved.
+
+The mistake is left on the page rather than quietly fixed, because of how it was made. `javac`
+reports a symbol it could not resolve; it cannot tell a class that moved from one that was
+renamed or deleted, so all three arrive as `cannot find symbol` and the reader supplies the
+difference. That is the same shape as every other confident instrument recorded here — an answer
+about something the tool was not measuring. A compile probe bounds the work. It does not describe
+it.
 
 The probe had said 142 for 1.21.11 and named `AdminActionPayload` as the first error — stale
 again, and this time misleading as well: `AdminActionPayload`'s errors here are all
 `ResourceLocation` imports, not the payload API the probe was pointing at.
 
-That is a real porting job rather than a mechanical sweep, and it is the next branch's problem.
+That was a real porting job rather than a mechanical sweep, and it is done. `1.21.11-multiloader`
+carries it: green on all three loaders across all six passes, 234 assertions. What it needed in
+full, including the two shapes the permission change arrives in, is recorded there.
 
 ### The instrument broke first
 
