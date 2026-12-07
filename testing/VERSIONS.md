@@ -645,6 +645,74 @@ the pipeline form of the same mistake already written up here. Both of the new m
 callers had it. One of them failed this pass over a world that was correctly empty, which is how
 it was found.
 
+### The crash the new coverage found on its first run
+
+Worth separating from everything above, because it is the first entry on this page that is a bug
+in the MOD rather than in an instrument, and because it had been there since the client cache was
+written.
+
+The extended server pass ran for the first time, on Fabric, and the client died at the moment the
+runner stopped the server for the phase 3 restart:
+
+    java.util.ConcurrentModificationException
+      at java.util.ArrayList$Itr.next
+      at RegionHighlightRenderer.renderLevel(RegionHighlightRenderer.java:245)
+
+`ClientRegionCache`'s own comment said it was "replaced wholesale on every sync rather than
+patched". That was *nearly* true, and the gap was the bug: `accept()` called `clear()` on the same
+`ArrayList` and refilled it, and `regions()` handed that live list to the renderer. During the
+refill the list holds neither the old contents nor the new ones, and the render thread may be
+holding an iterator over it.
+
+**Which thread, measured rather than assumed.** The first diagnosis blamed `accept()`, and that
+was wrong in a way worth recording, because a later reader "fixing" `accept()` would break
+something else. All three loaders deliver a payload on the main thread: NeoForge and Forge through
+`context.enqueueWork`, and Fabric because its payload handlers are documented as running there -
+"This is called on the render thread", in `ClientPlayNetworking`. `ClientAdminData` depends on
+exactly that when it calls `setScreen`, and the admin panel works on Fabric, which is the evidence.
+
+`clear()` is the one that differs, and it is reached from a disconnect:
+
+| Loader | Disconnect announced by | Thread |
+|---|---|---|
+| NeoForge | `ClientPlayerNetworkEvent.LoggingOut`, from `Minecraft.disconnect()` | main |
+| Forge | the same event | main |
+| Fabric | `ClientPlayConnectionEvents.DISCONNECT`, from `ClientPlayNetworkAddon` | netty, no guarantee offered |
+
+So a server shutting down underneath a player standing in a region with the linker out wiped the
+cache mid-iteration, on Fabric and nowhere else. Single player never sees it - there is no
+connection to drop - and the old two-phase server pass restarted once, with the player parked
+away from a region.
+
+The fix is at the cache rather than at the loader seam: the regions, the chunk index and the size
+cap are one immutable snapshot behind a single volatile reference, and every update builds new
+collections and swaps that reference once. A reader takes one look and then owns a snapshot
+nothing will touch - all of the old state or all of the new, never the gap. The two collections
+share one record rather than sitting in two volatile fields, because swapping them in turn leaves
+a window where the region list is new and the chunk index is still old, which is how a highlight
+gets drawn in the wrong place once a month.
+
+Written to be correct whatever thread a loader chooses, rather than correct for as long as every
+loader keeps choosing the main one. A race is not reproducible on demand, so the evidence is
+structural - the old code had a window by construction and the new code has none - plus the Fabric
+server pass run three times over, green each time.
+
+### And the guard it had just been given, proving itself
+
+`server-pass.ps1` names its phases explicitly and throws on one it does not have. That was added
+defensively, with a commit message describing a failure that had not happened. It then happened,
+because this family of branches was propagated one branch short.
+
+Asked for phase 3, the two-phase script still sitting on the un-propagated branch fell into its
+`else`, ran phase 2 a second time, printed "the two chunk region is still there after a restart",
+and ended with `PASS-COMPLETE`. The runner reported **OK -- 11 checks** and nothing anywhere said
+that the `setDirty` assertion it had asked for did not exist on that branch. The newer script
+would have refused, and could not, from a branch that did not have it yet.
+
+The tell was the count: 11 where the other two branches said 28. Which is the argument for the
+assertion counts being a property of the scripts and recorded in one place - a number that is
+supposed to match across branches is a number that says something when it does not.
+
 ## What is still not covered
 
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
