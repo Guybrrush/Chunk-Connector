@@ -3,7 +3,7 @@ package com.chunkconnector.client;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
@@ -43,8 +43,16 @@ public final class FabricClientHooks {
             ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "region_overlay");
 
     public static void register() {
-        WorldRenderEvents.BEFORE_TRANSLUCENT.register(context ->
-                RegionHighlightRenderer.renderLevel(context.worldState(), context.matrices()));
+        // AFTER_TRANSLUCENT, BECAUSE BEFORE_TRANSLUCENT DOES NOT EXIST ON THIS LINE. The 1.21.8
+        // Fabric API offers START, AFTER_SETUP, BEFORE_ENTITIES, AFTER_ENTITIES,
+        // BEFORE_BLOCK_OUTLINE, BLOCK_OUTLINE, BEFORE_DEBUG_RENDER, AFTER_TRANSLUCENT, LAST and
+        // END - read off the jar, not guessed. The curtain is translucent and has to be drawn
+        // after everything it blends over, so the two candidates are AFTER_TRANSLUCENT and
+        // BEFORE_DEBUG_RENDER; this is the earlier of them and the closer to where the other two
+        // loaders draw. Which one actually looks right is a question for the screenshots, exactly
+        // as the note on timing further up this file says.
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context ->
+                RegionHighlightRenderer.renderLevel(context.camera().getPosition(), context.matrixStack()));
 
         // Both HUD elements come off one layer, in the order the other two loaders draw them in:
         // the chunk map sits in a corner and the readout under the crosshair, so they never overlap

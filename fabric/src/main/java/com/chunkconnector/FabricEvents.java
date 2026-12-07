@@ -85,7 +85,7 @@ public final class FabricEvents {
             if (!(player.getItemInHand(hand).getItem() instanceof ChunkLinkerItem)) {
                 return InteractionResult.PASS;
             }
-            if (level.isClientSide() || !(player instanceof ServerPlayer serverPlayer)) {
+            if (level.isClientSide || !(player instanceof ServerPlayer serverPlayer)) {
                 return InteractionResult.SUCCESS;
             }
             RegionEditor.unlink((ServerLevel) level, serverPlayer,

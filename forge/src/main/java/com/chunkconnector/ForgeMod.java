@@ -33,7 +33,7 @@ public class ForgeMod {
 
         ForgeRegistration.ITEMS.register(modBus);
         ForgeRegistration.TICKET_TYPES.register(modBus);
-        BuildCreativeModeTabContentsEvent.BUS.addListener(ForgeRegistration::addCreative);
+        BuildCreativeModeTabContentsEvent.getBus(modBus).addListener(ForgeRegistration::addCreative);
 
         ForgeRegistration.register();
         ForgeEvents.register();
@@ -50,13 +50,13 @@ public class ForgeMod {
         context.registerConfig(ModConfig.Type.SERVER, ForgeConfig.SPEC);
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
-            clientInit();
+            clientInit(modBus);
         }
     }
 
     // Kept in its own method so the client classes are only resolved when it is actually called.
-    private static void clientInit() {
-        ForgeClientHooks.register();
+    private static void clientInit(BusGroup modBus) {
+        ForgeClientHooks.register(modBus);
         ForgePayloads.onRegionSync = com.chunkconnector.client.ClientRegionCache::accept;
         ForgePayloads.onChunkDebug = com.chunkconnector.client.ClientChunkDebug::accept;
         ForgePayloads.onAdminData = com.chunkconnector.client.ClientAdminData::accept;

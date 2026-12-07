@@ -4,11 +4,12 @@ import com.mojang.blaze3d.framegraph.FramePass;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LevelTargetBundle;
-import net.minecraft.client.renderer.state.LevelRenderState;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.FramePassManager;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
 import net.minecraftforge.client.event.AddFramePassEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -39,9 +40,13 @@ public final class ForgeClientHooks {
     private static final ResourceLocation REGION_PASS =
             ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "region_highlight");
 
-    public static void register() {
+    // AddGuiOverlayLayersEvent IS A MOD-BUS EVENT on this line, so it is reached through
+    // getBus(modBus) rather than a static BUS field: Forge gives the static field to game-bus
+    // events only, and AddFramePassEvent on the line above is one. That is the whole reason this
+    // method needs the group handed to it.
+    public static void register(BusGroup modBus) {
         AddFramePassEvent.BUS.addListener(ForgeClientHooks::onAddFramePass);
-        AddGuiOverlayLayersEvent.BUS.addListener(ForgeClientHooks::onAddGuiLayers);
+        AddGuiOverlayLayersEvent.getBus(modBus).addListener(ForgeClientHooks::onAddGuiLayers);
         ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(ForgeClientHooks::onLoggingOut);
     }
 
@@ -93,9 +98,15 @@ public final class ForgeClientHooks {
             bundle.main = pass.readsAndWrites(bundle.main);
         }
 
+        // executes() TAKES NOTHING ON THIS LINE. Forge 58's PassDefinition declares
+        // extracts(bundle, pass, deltaTracker), targets(bundle, pass) and a bare executes(); the
+        // LevelRenderState parameter arrives with MC 1.21.9, along with the class itself. So the
+        // camera has to be fetched rather than received, and the game renderer is where every
+        // loader's own accessor ultimately reads it from anyway.
         @Override
-        public void executes(LevelRenderState renderState) {
-            RegionHighlightRenderer.renderLevel(renderState, new PoseStack());
+        public void executes() {
+            RegionHighlightRenderer.renderLevel(
+                    Minecraft.getInstance().gameRenderer.getMainCamera().getPosition(), new PoseStack());
         }
     }
 

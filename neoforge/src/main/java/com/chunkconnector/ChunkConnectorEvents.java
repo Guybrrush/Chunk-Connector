@@ -54,7 +54,7 @@ public class ChunkConnectorEvents {
             return;
         }
         event.setCanceled(true);
-        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer player)) {
+        if (event.getLevel().isClientSide || !(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
         RegionEditor.unlink((ServerLevel) event.getLevel(), player,

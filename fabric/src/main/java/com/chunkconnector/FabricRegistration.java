@@ -57,7 +57,7 @@ public final class FabricRegistration {
             new Item.Properties().stacksTo(1).attributes(REACH).setId(CHUNK_LINKER_KEY));
 
     public static final TicketType REGION_TICKET = new TicketType(
-            TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION);
+            TicketType.NO_TIMEOUT, false, TicketType.TicketUse.LOADING_AND_SIMULATION);
 
     public static void register() {
         Registry.register(BuiltInRegistries.ITEM, CHUNK_LINKER_KEY, CHUNK_LINKER);

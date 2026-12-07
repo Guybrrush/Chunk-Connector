@@ -68,7 +68,7 @@ public class Registration {
 
     public static final DeferredHolder<TicketType, TicketType> REGION_TICKET =
             TICKET_TYPES.register("region", () -> new TicketType(
-                    TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION));
+                    TicketType.NO_TIMEOUT, false, TicketType.TicketUse.LOADING_AND_SIMULATION));
 
     // Four times the usual arm's length while the Connector is held.
     //

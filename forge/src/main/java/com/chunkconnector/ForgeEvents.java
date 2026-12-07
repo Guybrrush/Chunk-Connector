@@ -49,7 +49,7 @@ public final class ForgeEvents {
     }
 
     private static void onServerTick(TickEvent.ServerTickEvent.Post event) {
-        for (ServerLevel level : event.server().getAllLevels()) {
+        for (ServerLevel level : event.getServer().getAllLevels()) {
             Services.activator().tick(level);
             Services.debugTracker().tick(level);
         }
@@ -68,7 +68,7 @@ public final class ForgeEvents {
         if (!(event.getItemStack().getItem() instanceof ChunkLinkerItem)) {
             return false;
         }
-        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer player)) {
+        if (event.getLevel().isClientSide || !(event.getEntity() instanceof ServerPlayer player)) {
             return true;
         }
         RegionEditor.unlink((ServerLevel) event.getLevel(), player,

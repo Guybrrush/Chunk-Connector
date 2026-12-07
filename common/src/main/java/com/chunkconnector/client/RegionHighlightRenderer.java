@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.state.LevelRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -201,14 +200,22 @@ public final class RegionHighlightRenderer {
 
     // The render seam. Every loader reaches level rendering differently - NeoForge through
     // RenderLevelStageEvent, Forge through a frame-graph pass, Fabric through WorldRenderEvents -
-    // but MC 1.21.9 made LevelRenderState the thing all three hand over, so the whole body below
-    // is loader-neutral and lives here instead of being written out once per loader.
+    // so the whole body below is loader-neutral and lives here instead of being written out once
+    // per loader.
+    //
+    // THE CAMERA POSITION, NOT THE RENDER STATE THAT CARRIES IT. On 1.21.9 and later all three
+    // loaders hand over a LevelRenderState, and taking that type directly was the obvious seam -
+    // but the body only ever reads one Vec3 out of it. LevelRenderState does not exist below
+    // 1.21.9, where each loader offers the camera its own way (NeoForge event.getCamera(), Fabric
+    // WorldRenderContext.camera(), Forge its own), so a seam written in terms of it is a seam that
+    // only ports upward. Taking the Vec3 makes the same body compile on every version, and each
+    // loader module does the one-line unwrap it was going to do anyway.
     //
     // The PoseStack is a parameter rather than built here because the body only translates by the
     // camera offset: a fresh identity matrix would be equivalent ONLY if the stack NeoForge passes
     // is at identity, which is an assumption about NeoForge internals. Taking it as given keeps the
     // NeoForge path byte-for-byte what it was when it was verified.
-    public static void renderLevel(LevelRenderState renderState, PoseStack poseStack) {
+    public static void renderLevel(Vec3 camera, PoseStack poseStack) {
         if (ClientRegionCache.regions().isEmpty()) {
             return;
         }
@@ -219,8 +226,7 @@ public final class RegionHighlightRenderer {
         if (player == null || level == null || !holdingLinker(player)) {
             return;
         }
-
-        Vec3 camera = renderState.cameraRenderState.pos;
+
         // Culled at the player's own render distance, not at a fixed radius. Past it there is no
         // terrain drawn to occlude the curtain, so it used to hang in empty sky beyond the edge of
         // the world the player can actually see.

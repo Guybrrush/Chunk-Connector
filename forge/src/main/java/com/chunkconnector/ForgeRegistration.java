@@ -29,7 +29,7 @@ public class ForgeRegistration {
 
     public static final RegistryObject<TicketType> REGION_TICKET =
             TICKET_TYPES.register("region", () -> new TicketType(
-                    TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION));
+                    TicketType.NO_TIMEOUT, false, TicketType.TicketUse.LOADING_AND_SIMULATION));
 
     private static final ItemAttributeModifiers REACH = ItemAttributeModifiers.builder()
             .add(Attributes.BLOCK_INTERACTION_RANGE,

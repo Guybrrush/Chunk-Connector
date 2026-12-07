@@ -43,7 +43,7 @@ public final class NeoForgeClientHooks {
     // Kept here rather than in common/ because it is a fact about NeoForge's bus, not about drawing.
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent.AfterParticles event) {
-        RegionHighlightRenderer.renderLevel(event.getLevelRenderState(), event.getPoseStack());
+        RegionHighlightRenderer.renderLevel(event.getCamera().getPosition(), event.getPoseStack());
     }
 
     // Both HUD elements come off the same event, in the order they were previously registered in:
