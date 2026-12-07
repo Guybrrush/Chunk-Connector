@@ -7,7 +7,7 @@ import java.util.UUID;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import com.chunkconnector.ModInfo;
 
@@ -25,12 +25,12 @@ public record AdminDataPayload(boolean open, List<Entry> regions) implements Cus
     // anchorX/anchorZ are a member chunk, so the panel can offer to teleport to the region without
     // the client having to hold its whole shape. state is the activator's own view - what the
     // region is actually doing right now, which is the question an operator opens this to answer.
-    public record Entry(UUID id, UUID owner, String ownerName, ResourceLocation dimension,
+    public record Entry(UUID id, UUID owner, String ownerName, Identifier dimension,
                         int size, int anchorX, int anchorZ, String state) {
     }
 
     public static final CustomPacketPayload.Type<AdminDataPayload> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "admin_data"));
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ModInfo.MODID, "admin_data"));
 
     public static final StreamCodec<FriendlyByteBuf, AdminDataPayload> STREAM_CODEC = StreamCodec.of(
             (buf, payload) -> {
@@ -40,7 +40,7 @@ public record AdminDataPayload(boolean open, List<Entry> regions) implements Cus
                     buf.writeUUID(entry.id());
                     buf.writeUUID(entry.owner());
                     buf.writeUtf(entry.ownerName());
-                    buf.writeResourceLocation(entry.dimension());
+                    buf.writeIdentifier(entry.dimension());
                     buf.writeVarInt(entry.size());
                     buf.writeVarInt(entry.anchorX());
                     buf.writeVarInt(entry.anchorZ());
@@ -56,7 +56,7 @@ public record AdminDataPayload(boolean open, List<Entry> regions) implements Cus
                             buf.readUUID(),
                             buf.readUUID(),
                             buf.readUtf(),
-                            buf.readResourceLocation(),
+                            buf.readIdentifier(),
                             buf.readVarInt(),
                             buf.readVarInt(),
                             buf.readVarInt(),

@@ -6,7 +6,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.entity.EquipmentSlotGroup;
@@ -41,17 +41,17 @@ public final class FabricRegistration {
     private static final ItemAttributeModifiers REACH = ItemAttributeModifiers.builder()
             .add(Attributes.BLOCK_INTERACTION_RANGE,
                     new AttributeModifier(
-                            ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker_reach"),
+                            Identifier.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker_reach"),
                             3.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
                     EquipmentSlotGroup.HAND)
             .build();
 
     private static final ResourceKey<Item> CHUNK_LINKER_KEY = ResourceKey.create(Registries.ITEM,
-            ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker"));
+            Identifier.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker"));
 
     private static final ResourceKey<TicketType> REGION_TICKET_KEY =
             ResourceKey.create(Registries.TICKET_TYPE,
-                    ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "region"));
+                    Identifier.fromNamespaceAndPath(ModInfo.MODID, "region"));
 
     public static final ChunkLinkerItem CHUNK_LINKER = new ChunkLinkerItem(
             new Item.Properties().stacksTo(1).attributes(REACH).setId(CHUNK_LINKER_KEY));

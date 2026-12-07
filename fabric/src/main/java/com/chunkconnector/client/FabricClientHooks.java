@@ -7,7 +7,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import com.chunkconnector.ModInfo;
 import com.chunkconnector.network.AdminDataPayload;
@@ -39,8 +39,8 @@ import com.chunkconnector.platform.Net;
  */
 public final class FabricClientHooks {
 
-    private static final ResourceLocation HUD_LAYER =
-            ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "region_overlay");
+    private static final Identifier HUD_LAYER =
+            Identifier.fromNamespaceAndPath(ModInfo.MODID, "region_overlay");
 
     public static void register() {
         WorldRenderEvents.BEFORE_TRANSLUCENT.register(context ->

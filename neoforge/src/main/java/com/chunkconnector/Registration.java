@@ -1,7 +1,7 @@
 package com.chunkconnector;
 
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -95,7 +95,7 @@ public class Registration {
     private static final ItemAttributeModifiers REACH = ItemAttributeModifiers.builder()
             .add(Attributes.BLOCK_INTERACTION_RANGE,
                     new AttributeModifier(
-                            ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker_reach"),
+                            Identifier.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker_reach"),
                             3.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
                     // Both hands: the outline renderer and the crosshair readout already treat
                     // the item as active in either, so reach should not disagree with them.

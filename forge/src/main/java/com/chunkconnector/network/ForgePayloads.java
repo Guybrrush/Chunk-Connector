@@ -7,7 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.network.CustomPayloadEvent.Context;
 import net.minecraftforge.network.Channel;
@@ -99,7 +99,7 @@ public final class ForgePayloads {
     }
 
     private static final Channel<CustomPacketPayload> CHANNEL = ChannelBuilder
-            .named(ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "main"))
+            .named(Identifier.fromNamespaceAndPath(ModInfo.MODID, "main"))
             .networkProtocolVersion(1)
             .payloadChannel()
             .protocol(NetworkProtocol.PLAY)

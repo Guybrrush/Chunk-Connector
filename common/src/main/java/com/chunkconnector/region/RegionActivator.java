@@ -229,7 +229,7 @@ public class RegionActivator {
                         ModInfo.LOGGER.warn(
                                 "Region {} in {} has waited {} ticks to start: {} of {} chunks never arrived."
                                         + " Its chunks are loaded but ticking nothing.",
-                                region.id(), level.dimension().location(), held.ticks,
+                                region.id(), level.dimension().identifier(), held.ticks,
                                 missingCount(level, region), region.size());
                     }
                 }

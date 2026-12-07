@@ -7,7 +7,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.state.LevelRenderState;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraftforge.client.FramePassManager;
 import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
 import net.minecraftforge.client.event.AddFramePassEvent;
@@ -36,8 +36,8 @@ import com.chunkconnector.ModInfo;
 // this mod builds is simply used, and compiles the first time the curtain is drawn.
 public final class ForgeClientHooks {
 
-    private static final ResourceLocation REGION_PASS =
-            ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "region_highlight");
+    private static final Identifier REGION_PASS =
+            Identifier.fromNamespaceAndPath(ModInfo.MODID, "region_highlight");
 
     public static void register() {
         AddFramePassEvent.BUS.addListener(ForgeClientHooks::onAddFramePass);
