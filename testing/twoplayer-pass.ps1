@@ -48,6 +48,9 @@ param(
 # and the number beside it looks like evidence. Version 3 makes reading an absent property throw.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
+
+# The inspect reader, shared with the other passes so the four cannot drift.
+. (Join-Path $PSScriptRoot 'regions.ps1')
 . (Join-Path $PSScriptRoot 'frames.ps1')
 
 $script:Failures = 0
@@ -103,57 +106,9 @@ function Get-Inspect {
     return (($reply -replace '^OK ', '') -split '\\n') | Where-Object { $_ -match '\[ckc\]' }
 }
 
-# EVERY REGION IN THE DIMENSION, READ BY OWNER - and why reading one by its index was wrong.
-#
-# `ckc inspect` prints one line per region in the WHOLE dimension, numbered "region 1/2" in the
-# region store's own iteration order. That number says nothing about who owns the region or where
-# the player is standing. The first version of this matched the line beginning `region 1/` and
-# called the chunk count beside it A's, which held for exactly as long as A owned the only region
-# in the world. The moment B's refused link left a one-chunk region of B's own behind, the reading
-# silently became B's - and two assertions that A's region had NOT changed failed, reporting A's
-# region at one chunk. The identical run passed on NeoForge and Fabric, where the store happened
-# to yield A's region first. The assertion was a coin toss on hash order, and it had been winning.
-function Region-Rows {
-    param([string[]] $Lines)
-    $rows = @()
-    foreach ($line in $Lines) {
-        $m = [regex]::Match($line, 'region \d+/\d+ owner=(.+?) chunks=(\d+)')
-        if ($m.Success) {
-            $rows += [pscustomobject]@{ Owner = $m.Groups[1].Value; Chunks = [int] $m.Groups[2].Value }
-        }
-    }
-    return ,$rows
-}
-
-# One owner's regions, largest first. An ARRAY, because an owner can have more than one - A has
-# two by section 5 - so "is A's region two chunks" is not a question with a single answer, and a
-# helper returning one number would go on hiding the very thing that went wrong here.
-#
-# ASSIGNED, NOT PIPED, and that is not a style choice. Region-Rows ends with `return ,$rows` so a
-# single row is not unrolled into a bare object. Pipe that return value straight into Where-Object
-# and the pipeline unrolls the OUTER array instead, handing the scriptblock the whole row array as
-# one item: `$_.Owner` then member-enumerates to @('Dev','Dev2'), and @('Dev','Dev2') -eq 'Dev'
-# returns a one-element array, which is truthy. Every row passes the filter. This reported A as
-# owning every region in the world - 2,1 and then 2,2,1 - and the number was wrong in the
-# believable direction. Show-Regions assigns first, which is why its table was right all along.
-function Region-Sizes {
-    param([string[]] $Lines, [string] $Owner)
-    $rows = Region-Rows $Lines
-    $sizes = @($rows |
-        Where-Object { $_.Owner -eq $Owner } |
-        ForEach-Object { $_.Chunks } |
-        Sort-Object -Descending)
-    return ,$sizes
-}
-
-# The whole table into the transcript, every time it is read. When a region assertion fails, the
-# next question is always "what WAS there" - and this pass had no way to answer it.
-function Show-Regions {
-    param([string[]] $Lines, [string] $When)
-    $rows = Region-Rows $Lines
-    if (@($rows).Count -eq 0) { "    regions $When`: none in the dimension"; return }
-    "    regions $When`: " + (($rows | ForEach-Object { "$($_.Owner)=$($_.Chunks)" }) -join '  ')
-}
+# Region-Rows, Region-Sizes and Show-Regions are in regions.ps1 now, dot-sourced at the top of
+# this file. The hash-order bug that made them necessary, and the assigned-not-piped trap in
+# Region-Sizes, are written up there - both were found here.
 
 # The same flat-world ground level and the same two chunks the other passes use, so the
 # coordinates are ones already known to work. A's region is (100,100)+(101,100); the chunk at

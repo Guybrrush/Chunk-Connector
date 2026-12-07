@@ -31,6 +31,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
+# The inspect reader, shared with the other passes so the four cannot drift.
+. (Join-Path $PSScriptRoot 'regions.ps1')
+
 $client = New-Object System.Net.Sockets.TcpClient
 $client.Connect($HarnessHost, $Port)
 $stream = $client.GetStream()
@@ -99,14 +102,10 @@ function Grid-State {
     return $cells[$column]
 }
 
-# How many regions the dimension holds, from the "region 1/N" lines. Zero when inspect says
-# there are none, which is a real answer rather than a parse failure.
-function Region-Total {
-    param([string[]] $Lines)
-    $line = $Lines | Where-Object { $_ -match 'region \d+/\d+' } | Select-Object -First 1
-    if (-not $line) { return 0 }
-    return [int] ([regex]::Match($line, 'region \d+/(\d+)')).Groups[1].Value
-}
+# Region-Total is in regions.ps1 now, dot-sourced at the top of this file. It reads the "N" in
+# "region 1/N" exactly as this copy did, and cross-checks it against the number of lines that
+# actually arrived - a disagreement means the chat buffer truncated the output, which used to be
+# invisible here.
 
 # WAIT FOR THE TITLE SCREEN, and do it by the clock rather than by ticking.
 #

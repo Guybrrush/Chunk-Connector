@@ -28,11 +28,23 @@
 # live server are not this script's to remove - the runner prepares the server directory before
 # the server starts, which is the only moment that is safe.
 #
-# TWO PHASES, because one assertion needs the server to be restarted underneath the client:
+# THREE PHASES, because two assertions each need the server restarted underneath the client, and
+# they need DIFFERENT restarts:
 #
-#   -Phase 1   connect, build a region, exercise the payload and admin paths
-#   -Phase 2   after the runner has stopped and restarted the server, reconnect and ask whether
-#              the region is still there
+#   -Phase 1   connect, build a region, exercise the payload and admin paths, and drive the
+#              panel's own buttons - Go and Delete - across the socket
+#   -Phase 2   after the first restart, ask whether the region is still there; then GROW it, and
+#              ask for no save at all
+#   -Phase 3   after the second restart, ask whether the growth is still there
+#
+# WHY THE THIRD ONE EXISTS. RegionStore is SavedData, which is written only when something has
+# called setDirty() on it. Phase 1 creates a region, and creation marks the store dirty - so
+# anything else phase 1 did reaches the disk carried by that, whether or not it marked the store
+# itself. Phase 2 therefore makes its edit in a session that has done nothing else, and asks for
+# no save, so the only thing that can get it onto the disk is the edit path having marked the
+# store dirty on its own. Phase 3 reads the answer. A mutation that forgets setDirty is invisible
+# inside the session that makes it: every read comes from the same in-memory object and agrees
+# with itself perfectly.
 #
 # Usage:  server-pass.ps1 -Loader neoforge -ServerDir ... -Phase 1
 
@@ -51,6 +63,11 @@ param(
 # with a plausible-looking zero printed next to it.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
+
+# The panel's layout and the inspect reader, shared with admin-pass so the two cannot drift.
+# This pass drives the SAME screen, across a real socket instead of in-process.
+. (Join-Path $PSScriptRoot 'panel.ps1')
+. (Join-Path $PSScriptRoot 'regions.ps1')
 
 $client = New-Object System.Net.Sockets.TcpClient
 $client.Connect($HarnessHost, $Port)
@@ -88,14 +105,9 @@ function Get-Inspect {
     return ($body -split '\\n') | Where-Object { $_ -match '\[ckc\]' }
 }
 
-function Region-Count {
-    param([string[]] $Lines)
-    $line = $Lines | Where-Object { $_ -match 'region 1/' } | Select-Object -First 1
-    if (-not $line) { return 0 }
-    $m = [regex]::Match($line, 'chunks=(\d+)')
-    if (-not $m.Success) { return 0 }
-    return [int] $m.Groups[1].Value
-}
+# panel.ps1 leans on Send-Verb and Check, which are defined just above. Checked here rather than
+# at the dot-source, because a guard that runs before its subject exists always fails.
+Assert-Panel-Host
 
 # WHERE A LOADER PUTS A SERVER CONFIG, which is three different answers and the reason this is
 # asserted at all rather than assumed.
@@ -237,9 +249,145 @@ if ($Phase -eq 1) {
     $s = Send-Verb 'status' -Quiet
     Check 'escape closes the panel' ($s -match 'screen=none') "status: $s"
 
-} else {
 
-    '--- 7. the region survived a real server restart ----------------'
+    '--- 7. a second region, so the panel has two rows to tell apart --'
+    # WHY A SECOND ONE. Every panel assertion up to now - here and in admin-pass - has run against
+    # a world holding exactly one region, and that makes a whole class of bug invisible. A panel
+    # that ignored the row it was given and acted on whatever the store yielded first would pass
+    # every one of them. With two regions of DIFFERENT SIZES the question becomes answerable: the
+    # one that survives a delete says which one the panel actually acted on.
+    #
+    # Far enough away not to merge. Regions grow by adjacency, so chunk (110,100) is ten chunks
+    # clear of the pair at (100,100)-(101,100) and stays its own one-chunk region.
+    $secondX = 110 * 16 + 8.5
+    Send-Verb ("cmd tp @s {0} -59 {1} 0 90" -f $secondX, $anchorZ) -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Send-Verb 'use' -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+
+    $lines7 = Get-Inspect
+    Show-Regions $lines7 'before any panel action'
+    $sizes7 = Region-All-Sizes $lines7
+    Check 'the dimension now holds a two chunk region and a one chunk region' `
+        (@($sizes7).Count -eq 2 -and $sizes7[0] -eq 2 -and $sizes7[1] -eq 1) `
+        "sizes: $($sizes7 -join ',')"
+
+    '--- 8. Go teleports across the network, absolutely ---------------'
+    # THE SAME BUTTON admin-pass clicks, driven through a real connection instead of in-process.
+    # AdminService.teleport takes a ServerPlayer and moves them on the server; in single player
+    # that player is the host, and the move happens inside the one JVM. Here the click is handled
+    # on the client, the action travels as a payload, the teleport happens in another process, and
+    # the position this script reads comes back over the connection. None of that is exercised by
+    # the single-player pass, and the teleport call is the one that was rewritten for 1.21.3.
+    $gui = Gui-Size
+    ("  gui space is {0}x{1} at scale {2}" -f $gui.W, $gui.H, $gui.Scale)
+
+    Send-Verb 'cmd ckc admin_panel' | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    $s = Send-Verb 'status' -Quiet
+    Check 'the panel reopened for the button checks' ($s -match 'screen=AdminPanelScreen') "status: $s"
+
+    # The first level lists owners; clicking one drills into their regions.
+    Click-At (Row-Point $gui 0) 'clicking the owner row is taken by the panel' | Out-Null
+    Send-Verb 'wait 5' -Quiet | Out-Null
+
+    # THE SELF-CHECK. Empty space below the two rows: AdminPanelScreen matches no row and answers
+    # false. Without this, a `handled=true` that was always true would make every click here
+    # hollow - and this pass drives the panel over a socket, where "nothing happened" and "the
+    # click never arrived" look identical from this end.
+    Click-At (Row-Point $gui 5) 'a click on empty panel space is NOT taken' $false | Out-Null
+
+    $reply = Click-At (Go-Point $gui 0) 'clicking Go on the first region is taken'
+    Check 'Go closes the panel' ($reply -match 'now=none') "reply: $reply"
+    Send-Verb 'wait 20' -Quiet | Out-Null
+
+    $landed = Player-Position
+    # WHICH REGION WAS ROW 0. The panel lists regions in the store's iteration order, which is a
+    # hash order and not predictable from here - so rather than assume, the landing says which one
+    # the first row was, and the delete below is then checked against the OTHER one. This is the
+    # same hash-order trap that made the old Region-Count a coin toss, handled by measuring
+    # instead of guessing.
+    $onFirst  = ([math]::Abs($landed.X - $anchorX) -lt 0.001 -and [math]::Abs($landed.Z - $anchorZ) -lt 0.001)
+    $onSecond = ([math]::Abs($landed.X - $secondX) -lt 0.001 -and [math]::Abs($landed.Z - $anchorZ) -lt 0.001)
+    # The whole point of the 1.21.3 port: teleportTo takes a set of axes to treat as RELATIVE, and
+    # a non-empty one lands the player at the anchor PLUS where they already were. Asserting an
+    # absolute destination is what catches that, and it has never been asserted across a socket.
+    Check 'Go put the player on a region anchor, absolutely' ($onFirst -or $onSecond) `
+        ("landed at $($landed.X),$($landed.Z); anchors are $anchorX,$anchorZ and $secondX,$anchorZ")
+
+    $rowZeroChunks = if ($onFirst) { 2 } elseif ($onSecond) { 1 } else { 0 }
+    $survivorChunks = if ($onFirst) { 1 } else { 2 }
+    "  row 0 is the $rowZeroChunks chunk region; deleting it should leave the $survivorChunks chunk one"
+
+    '--- 9. Delete removes the row it was given ----------------------'
+    # Two clicks, because one only arms: AdminPanelScreen asks for confirmation inside a three
+    # second wall-clock window. Both are sent back to back for that reason - getting it wrong does
+    # not fail, it re-arms, and the region quietly survives.
+    Send-Verb 'cmd ckc admin_panel' | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Click-At (Row-Point $gui 0) 'the owner row opens again' | Out-Null
+    Send-Verb 'wait 5' -Quiet | Out-Null
+    Click-At (Delete-Point $gui 0) 'Delete arms' | Out-Null
+    Send-Verb 'wait 5' -Quiet | Out-Null
+    Click-At (Delete-Point $gui 0) 'Delete confirms' | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Send-Verb 'key escape' -Quiet | Out-Null
+    Send-Verb 'wait 5' -Quiet | Out-Null
+
+    $lines9 = Get-Inspect
+    Show-Regions $lines9 'after deleting row 0'
+    $sizes9 = Region-All-Sizes $lines9
+    # THE ASSERTION THE SINGLE-REGION PASSES CANNOT MAKE. Not "a region went away" - that is true
+    # of any delete, including one that removed the wrong one. The surviving region's size names
+    # which one is left, and it has to be the one row 0 was NOT.
+    Check 'deleting row 0 removed that region and left the other one' `
+        (@($sizes9).Count -eq 1 -and $sizes9[0] -eq $survivorChunks) `
+        "wanted one region of $survivorChunks chunks, got: $($sizes9 -join ',')"
+
+    '--- 10. put the world back for phase 2 ---------------------------'
+    # Phase 2 asks whether a two chunk region survives a restart, so whatever section 9 deleted has
+    # to be made good before the server stops. The survivor is deleted too rather than worked
+    # around - which costs nothing and makes this a second delete through the panel - and the two
+    # chunk region is then rebuilt at the original anchor with the linker.
+    Send-Verb 'cmd ckc admin_panel' | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Click-At (Row-Point $gui 0) 'the owner row opens for the last region' | Out-Null
+    Send-Verb 'wait 5' -Quiet | Out-Null
+    Click-At (Delete-Point $gui 0) 'Delete arms on the survivor' | Out-Null
+    Send-Verb 'wait 5' -Quiet | Out-Null
+    Click-At (Delete-Point $gui 0) 'Delete confirms on the survivor' | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Send-Verb 'key escape' -Quiet | Out-Null
+    Send-Verb 'wait 5' -Quiet | Out-Null
+
+    $empty = Get-Inspect
+    Show-Regions $empty 'after deleting both'
+    $leftRows = Region-Rows $empty
+    Check 'the panel emptied the dimension of regions' (@($leftRows).Count -eq 0) `
+        "still there: $($empty -join ' | ')"
+
+    Send-Verb ("cmd tp @s {0} -59 {1} 0 90" -f $anchorX, $anchorZ) -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Send-Verb 'use' -Quiet | Out-Null
+    Send-Verb 'wait 10' -Quiet | Out-Null
+    Send-Verb ("cmd tp @s {0} -59 {1} 0 90" -f $awayX, $anchorZ) -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Send-Verb 'use' -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+
+    $rebuilt = Get-Inspect
+    Show-Regions $rebuilt 'rebuilt for phase 2'
+    Check 'the two chunk region is back for phase 2' ((Region-Count $rebuilt) -eq 2) `
+        "chunks: $(Region-Count $rebuilt)"
+
+    # And on the server's disk, or phase 2 would be asserting about a region that only ever
+    # existed in memory after all this deleting and rebuilding.
+    Send-Verb 'cmd save-all flush' | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+
+} elseif ($Phase -eq 2) {
+
+    '--- 11. the region survived a real server restart ---------------'
     # The server was stopped and started again by the runner between the phases. This is the
     # assertion single player cannot make: a dedicated server's shutdown is its own save path, and
     # a store that is never written looks exactly like one that is never read until something
@@ -259,6 +407,79 @@ if ($Phase -eq 1) {
 
     $after = Region-Count (Get-Inspect)
     Check 'the two chunk region is still there after a restart' ($after -eq 2) "chunks=$after"
+
+    '--- 12. an edit to a region that already existed ----------------'
+    # WHY THERE IS A THIRD SESSION AT ALL, and it is the narrowest assertion in this pass.
+    #
+    # RegionStore is SavedData. SavedData is written only when something has called setDirty() on
+    # it - a store the game believes is clean is skipped by both `save-all` and the shutdown save,
+    # silently and by design. So a mutation that changes the store in memory and forgets to mark
+    # it dirty is invisible for the whole of the session it happens in: every read comes out of
+    # the same in-memory object and agrees with itself perfectly.
+    #
+    # Phases 1 and 2 cannot see that. Phase 1 CREATES a region, and whatever marks the store dirty
+    # on creation covers everything else it did in that session - so an edit path that forgot
+    # setDirty would still reach the disk, carried there by the creation. Phase 2 only READS.
+    #
+    # This session does one thing and one thing only: it GROWS a region that already existed when
+    # the session began, and it never asks for a save. Nothing else dirties the store. If the grow
+    # path forgets setDirty, the shutdown save skips the store, and phase 3 reads back two chunks.
+    #
+    # NO save-all HERE, deliberately. Not because save-all would hide the bug - it checks
+    # isDirty() too - but because the shutdown save is the path a real server actually takes, and
+    # keeping this session free of explicit saves keeps the assertion about setDirty rather than
+    # about which save ran.
+    # THE LINKER IS ALREADY IN THE PLAYER'S INVENTORY, restored from the server's player data
+    # when they rejoined - phase 1 gave it to them. Only the held SLOT is re-selected here, and a
+    # second `give` is deliberately not issued: it would land in whichever slot is free and could
+    # leave something else in hand, which is a confusing way to fail an assertion about saving.
+    Send-Verb 'hold 0' -Quiet | Out-Null
+    $growX = 102 * 16 + 8.5
+    Send-Verb ("cmd tp @s {0} -59 {1} 0 90" -f $growX, (100 * 16 + 8.5)) -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+    Send-Verb 'use' -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+
+    $grown = Get-Inspect
+    Show-Regions $grown 'after growing it in the second session'
+    # In memory first. If this fails the grow did not happen at all, which is a different bug from
+    # the one phase 3 is looking for, and worth separating here rather than reading it off a
+    # phase 3 failure.
+    Check 'linking a third chunk grew the existing region in memory' `
+        ((Region-Count $grown) -eq 3) "chunks: $(Region-Count $grown)"
+
+} elseif ($Phase -eq 3) {
+
+    '--- 13. the edit survived too, so the grow marked the store dirty'
+    # The payoff for section 12. Three chunks here means the grow called setDirty() and the
+    # shutdown save wrote it; two means the grow changed only memory and the session threw it
+    # away. Two is the failure this pass was extended to catch, and it would look like nothing at
+    # all from inside the session that made the edit.
+    $joined = Confirm-Joined
+    Check 'the client is in the twice-restarted server' $joined 'never reported being in the overworld'
+    if (-not $joined) {
+        'PASS-COMPLETE'
+        "  $($script:Failures) failure(s)"
+        exit 1
+    }
+
+    Send-Verb ("cmd tp @s {0} -59 {1} 0 90" -f (100 * 16 + 8.5), (100 * 16 + 8.5)) -Quiet | Out-Null
+    Send-Verb 'wait 20' -Quiet | Out-Null
+
+    $final = Get-Inspect
+    Show-Regions $final 'after the second restart'
+    $chunks = Region-Count $final
+    Check 'the three chunk region came back, so the edit was marked dirty and saved' `
+        ($chunks -eq 3) `
+        ("chunks=$chunks" + $(if ($chunks -eq 2) { ' - the grow changed memory only; setDirty was not called' } else { '' }))
+
+} else {
+    # NOT A CATCH-ALL ANY MORE, and the reason is a real failure mode rather than tidiness.
+    # While this script had two phases, phase 3 fell into the `else` and ran phase 2 again - which
+    # asserts that a region survived a restart, and passes. A runner asking for a phase this script
+    # did not have would have been told everything was fine, which is the exact shape of every
+    # other bug on this project: a measurement answering confidently about something else.
+    throw "server-pass.ps1 was asked for phase $Phase, which it does not have (1, 2 or 3)"
 }
 
 ''
