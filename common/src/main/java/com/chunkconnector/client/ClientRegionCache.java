@@ -20,24 +20,33 @@ import com.chunkconnector.network.RegionSyncPayload;
 // The client's picture of the regions in its current dimension. Replaced wholesale on every sync
 // rather than patched, so it cannot drift out of step with the server's view.
 //
-// READ FROM THE RENDER THREAD, WRITTEN FROM WHICHEVER THREAD THE LOADER HANDS IT OVER ON, and
-// that is not a theoretical distinction - it crashed.
+// READ FROM THE RENDER THREAD, AND ONE OF ITS WRITERS IS NOT ON THE RENDER THREAD. That is not a
+// theoretical distinction - it crashed the client.
 //
-// The three loaders do not agree on where a client disconnect is announced. NeoForge and Forge
-// fire ClientPlayerNetworkEvent.LoggingOut from Minecraft.disconnect(), on the main thread.
-// Fabric's ClientPlayConnectionEvents.DISCONNECT comes off the netty thread when the connection
-// drops. So a server shutting down while the player stands in a region with the linker out wiped
-// this cache in the middle of the render thread's iteration of it, and the client died with a
-// ConcurrentModificationException inside RegionHighlightRenderer - on Fabric only, from a bug
-// that is nobody's fault but this class's.
+// accept() is fine, and it is worth saying why so nobody "fixes" it later. All three loaders hand
+// a payload over on the main thread: NeoForge and Forge through context.enqueueWork, and Fabric
+// because its payload handlers are documented as running there ("This is called on the render
+// thread", ClientPlayNetworking). ClientAdminData relies on exactly that when it calls setScreen.
+//
+// clear() is the one that is not, and the loaders disagree about it. NeoForge and Forge fire
+// ClientPlayerNetworkEvent.LoggingOut from Minecraft.disconnect(), on the main thread. Fabric's
+// ClientPlayConnectionEvents.DISCONNECT carries no such guarantee and is invoked from
+// ClientPlayNetworkAddon when the connection drops - off the netty thread. So a server shutting
+// down while the player stood in a region with the linker out wiped this cache in the middle of
+// the render thread's iteration of it, and the client died with a ConcurrentModificationException
+// inside RegionHighlightRenderer. On Fabric only, from a bug that was this class's alone.
 //
 // "Replaced wholesale" is now literally true rather than nearly true. It used to mean clear() and
-// refill THE SAME ArrayList, which is a window during which the list is neither the old contents
-// nor the new ones, and the renderer is holding an iterator over it. Now every update builds new
-// collections and swaps a single reference. A reader takes one look at that reference and then
-// owns an immutable snapshot that nothing will touch: it sees all of the old state or all of the
-// new, never the gap between them, and no amount of thread interleaving can produce a third
+// refill THE SAME ArrayList, which is a window during which the list holds neither the old
+// contents nor the new ones - and the renderer may be holding an iterator over it. Now every
+// update builds new collections and swaps a single reference. A reader takes one look at that
+// reference and then owns an immutable snapshot that nothing will touch: it sees all of the old
+// state or all of the new, never the gap between them, and no interleaving can produce a third
 // answer.
+//
+// Written to be correct whatever thread a loader chooses, rather than correct as long as every
+// loader keeps choosing the main one. The crash was a loader differing about that, and nothing
+// here should have to be revisited when the next one does.
 //
 // This is also why the two collections live in one record rather than in two volatile fields.
 // Swapping them one after the other would leave a window where the region list is new and the
