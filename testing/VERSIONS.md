@@ -176,9 +176,9 @@ pass now prints the whole region table on every read so it stays visible.
 
 | | loading | visual | admin | neighbour | server | two-player |
 |---|---|---|---|---|---|---|
-| NeoForge 21.10.64 | 20 | 14 | 15 | 10 | 9 | 10 |
-| Forge 1.21.10-60.1.18 | 20 | 14 | 15 | 10 | 9 | 10 |
-| Fabric 0.138.4+1.21.10 | 20 | 14 | 15 | 10 | 9 | 10 |
+| NeoForge 21.10.64 | 20 | 14 | 15 | 10 | 28 | 10 |
+| Forge 1.21.10-60.1.18 | 20 | 14 | 15 | 10 | 28 | 10 |
+| Fabric 0.138.4+1.21.10 | 20 | 14 | 15 | 10 | 28 | 10 |
 
 **Three loaders, three different places for the server's config** — measured on a dedicated
 server, which is the only place the difference is observable at all:
@@ -496,6 +496,154 @@ Two things in it are about the test rather than the mod:
 The delete confirmation is wall-clock, not ticks: two clicks more than three seconds apart re-arm
 instead of confirming, the region survives, and nothing reports an error. The pass was written
 that way the first time and passed for the wrong reason until the screenshot was checked.
+
+### What the panel and the save path had never been asked
+
+Two gaps closed together, both of them things a single process cannot be asked about, and both
+found by looking at what the passes DID rather than at what they were named.
+
+**The panel's buttons had never been pressed on a dedicated server.** `admin-pass` clicks Go and
+Delete, and has since the panel existed - but in single player, where the click, the action and
+the teleport all happen in one JVM, and the player is always the host, always an operator, and
+always the owner of everything listed. `server-pass` opened the panel across a socket, asserted
+that the payload had arrived and decoded, and then pressed Escape. Sections 7-10 press the
+buttons: the click is handled on the client, the action travels as a payload, the teleport and
+the delete happen in another process, and the position read back comes over the connection. The
+teleport call is the one that was rewritten for 1.21.3, and until now its only cross-process
+evidence was that the panel had opened.
+
+**One region made a whole class of bug invisible.** Every panel assertion on this project - here
+and in `admin-pass` - ran against a world holding exactly one region. A panel that ignored the row
+it was handed and acted on whatever the store yielded first would have passed all of them. There
+are two now, of different sizes, and the one that survives a delete names which the panel actually
+acted on.
+
+Which row is which is **measured, not assumed**. The panel lists regions in the store's iteration
+order, which is a hash order - the same thing that made the old `Region-Count` a coin toss. So Go
+is clicked first and the landing position says which region row 0 was; Delete is then checked
+against the other one. The transcript prints the deduction:
+
+    row 0 is the 2 chunk region; deleting it should leave the 1 chunk one
+    regions after deleting row 0: Dev=1
+
+**A third session, for `setDirty()`.** `RegionStore` is `SavedData`, which is written only when
+something has called `setDirty()` on it; a store the game believes is clean is skipped by both
+`save-all` and the shutdown save, silently and by design. So a mutation that changes the store in
+memory and forgets to mark it is invisible for the whole of the session it happens in - every read
+comes out of the same in-memory object and agrees with itself perfectly.
+
+Phases 1 and 2 structurally could not catch that. Phase 1 CREATES a region, and creation marks the
+store dirty, so anything else that session did reaches the disk carried by that. Phase 2 only
+READ. Phase 2 now makes one edit - it grows the region by a chunk - in a session that has done
+nothing else and asks for no save at all, and phase 3 reads the answer back after a second
+restart. The only thing that can get that edit onto the disk is the grow path having marked the
+store itself.
+
+**The new assertion was checked by breaking it**, which is the only way to know a green test has
+teeth. `RegionStore.reindex` is the single call the grow path makes, and with no merge involved it
+is the only `setDirty()` in the whole of phase 2. With that one line commented out:
+
+| | phase 1 | phase 2 | phase 3 |
+|---|---|---|---|
+| intact | 23 pass | 3 pass | 2 pass |
+| `setDirty()` removed from `reindex` | 23 pass | 3 pass | **1 pass, 1 fail** |
+
+and the failure names its own cause: `chunks=2 - the grow changed memory only; setDirty was not
+called`. The line was restored afterwards.
+
+`server-pass` goes from 9 assertions to 28.
+
+### The instruments were sharing less than they looked
+
+Driving the same screen from two passes meant the panel's layout had to stop being written down
+twice, so it is `panel.ps1` now, and the `ckc inspect` reader is `regions.ps1`. That second one
+was overdue: four passes read the same command's output and **no two of them agreed**. Three still
+carried the `region 1/` reading already found to be a coin toss on hash order; `loading-pass` had
+a fourth that read the denominator of `region 1/N` instead, which is the mod's own count and is
+right. `Region-Total` now does both and throws if they disagree - which is what a truncated chat
+buffer looks like, and would otherwise silently turn every region reading into a reading of a
+subset.
+
+**Extracting it found the same trap one level further out.** `return ,$array` is undone by
+ASSIGNMENT, not by `@()`. Measured rather than reasoned:
+
+| rows returned | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `@(Region-Rows $x).Count` | 1 | 1 | 1 | 1 |
+| `$r = Region-Rows $x; @($r).Count` | 0 | 1 | 2 | 3 |
+
+Always 1, whatever came back - it does not depend on the data at all, which makes it worse than
+the pipeline form of the same mistake already written up here. Both of the new module's first
+callers had it. One of them failed this pass over a world that was correctly empty, which is how
+it was found.
+
+### The crash the new coverage found on its first run
+
+Worth separating from everything above, because it is the first entry on this page that is a bug
+in the MOD rather than in an instrument, and because it had been there since the client cache was
+written.
+
+The extended server pass ran for the first time, on Fabric, and the client died at the moment the
+runner stopped the server for the phase 3 restart:
+
+    java.util.ConcurrentModificationException
+      at java.util.ArrayList$Itr.next
+      at RegionHighlightRenderer.renderLevel(RegionHighlightRenderer.java:245)
+
+`ClientRegionCache`'s own comment said it was "replaced wholesale on every sync rather than
+patched". That was *nearly* true, and the gap was the bug: `accept()` called `clear()` on the same
+`ArrayList` and refilled it, and `regions()` handed that live list to the renderer. During the
+refill the list holds neither the old contents nor the new ones, and the render thread may be
+holding an iterator over it.
+
+**Which thread, measured rather than assumed.** The first diagnosis blamed `accept()`, and that
+was wrong in a way worth recording, because a later reader "fixing" `accept()` would break
+something else. All three loaders deliver a payload on the main thread: NeoForge and Forge through
+`context.enqueueWork`, and Fabric because its payload handlers are documented as running there -
+"This is called on the render thread", in `ClientPlayNetworking`. `ClientAdminData` depends on
+exactly that when it calls `setScreen`, and the admin panel works on Fabric, which is the evidence.
+
+`clear()` is the one that differs, and it is reached from a disconnect:
+
+| Loader | Disconnect announced by | Thread |
+|---|---|---|
+| NeoForge | `ClientPlayerNetworkEvent.LoggingOut`, from `Minecraft.disconnect()` | main |
+| Forge | the same event | main |
+| Fabric | `ClientPlayConnectionEvents.DISCONNECT`, from `ClientPlayNetworkAddon` | netty, no guarantee offered |
+
+So a server shutting down underneath a player standing in a region with the linker out wiped the
+cache mid-iteration, on Fabric and nowhere else. Single player never sees it - there is no
+connection to drop - and the old two-phase server pass restarted once, with the player parked
+away from a region.
+
+The fix is at the cache rather than at the loader seam: the regions, the chunk index and the size
+cap are one immutable snapshot behind a single volatile reference, and every update builds new
+collections and swaps that reference once. A reader takes one look and then owns a snapshot
+nothing will touch - all of the old state or all of the new, never the gap. The two collections
+share one record rather than sitting in two volatile fields, because swapping them in turn leaves
+a window where the region list is new and the chunk index is still old, which is how a highlight
+gets drawn in the wrong place once a month.
+
+Written to be correct whatever thread a loader chooses, rather than correct for as long as every
+loader keeps choosing the main one. A race is not reproducible on demand, so the evidence is
+structural - the old code had a window by construction and the new code has none - plus the Fabric
+server pass run three times over, green each time.
+
+### And the guard it had just been given, proving itself
+
+`server-pass.ps1` names its phases explicitly and throws on one it does not have. That was added
+defensively, with a commit message describing a failure that had not happened. It then happened,
+because this family of branches was propagated one branch short.
+
+Asked for phase 3, the two-phase script still sitting on the un-propagated branch fell into its
+`else`, ran phase 2 a second time, printed "the two chunk region is still there after a restart",
+and ended with `PASS-COMPLETE`. The runner reported **OK -- 11 checks** and nothing anywhere said
+that the `setDirty` assertion it had asked for did not exist on that branch. The newer script
+would have refused, and could not, from a branch that did not have it yet.
+
+The tell was the count: 11 where the other two branches said 28. Which is the argument for the
+assertion counts being a property of the scripts and recorded in one place - a number that is
+supposed to match across branches is a number that says something when it does not.
 
 ## What is still not covered
 
