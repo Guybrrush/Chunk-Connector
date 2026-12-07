@@ -134,20 +134,54 @@ instrument broke first".
 every branch now, so their assertion counts are a property of the scripts rather than of this
 branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14, `admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
 
-This branch is the only one with three loaders, and all three ran green at their floors: NeoForge
-21.10.63, Forge 60.0.19 and Fabric API 0.137.0, each 20/20 loading and 14/14 visual, through
-`floor-probe.sh all:1.21.10-multiloader`.
+The sentence and table above record the earlier climb on `1.21.10-multiloader`, with the
+pre-convergence scripts, and are left as they were measured.
 
-The sentence and table above record the earlier climb, with the pre-convergence scripts, and are
-left as they were measured.
+## This branch: the multiloader layout, one Minecraft line down
 
-**This branch supports `[1.21.10]` exactly, and the boundary is clean on both sides.** NeoForge
-shipped no stable 1.21.9 — its release lines run 21.5, 21.8, 21.10, 21.11 — so there is no
-version between this branch and `1.21.8-neoforge` to argue about. The same thing happened at
-1.21.2 and 1.21.6/1.21.7, below the `1.21.3-neoforge` and `1.21.8-neoforge` branches.
+Branched from `1.21.10-multiloader` rather than from `1.21.8-neoforge`, because the structure is
+the hard part and the version delta is six source changes. 1.21.8 was taken before 1.21.11 for a
+reason worth recording: its delta does not touch the payload classes at all, and networking is
+where the three loaders diverge most — one new variable rather than two.
 
-For 1.21.8 see `1.21.8-neoforge`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4,
-`1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`.
+| | loading | visual | admin | neighbour | server | two-player |
+|---|---|---|---|---|---|---|
+| NeoForge 21.8.57 | 20 | 14 | 15 | 10 | 9 | 10 |
+| Forge 1.21.8-58.1.26 | 20 | 14 | 15 | 10 | — | 10 |
+| Fabric 0.136.1+1.21.8 | 20 | 14 | 15 | 10 | — | 10 |
+
+**The render seam changed shape to get here, and is better for it.** It took `LevelRenderState`,
+the type all three loaders hand over on 1.21.9 and later — but the shared body only ever reads one
+`Vec3` out of it, and the class does not exist below 1.21.9. A seam written in terms of it is a
+seam that only ports upward. It takes the camera position now, and each loader module does the
+one-line unwrap it was doing anyway.
+
+**Two things were read off the jars rather than inferred**, both of which would have been wrong by
+analogy with 1.21.10:
+
+- Forge 58's `PassDefinition` declares a bare `executes()`, with no render state to receive, so
+  the pass fetches the camera from the game renderer. `AddGuiOverlayLayersEvent` and
+  `BuildCreativeModeTabContentsEvent` are *mod-bus* events here, reached through `getBus(modBus)`;
+  `AddFramePassEvent` beside them is a game-bus event and keeps its static `BUS`. That asymmetry
+  is not guessable.
+- Fabric 12.6.0 puts `WorldRenderEvents` in `rendering.v1`, not `rendering.v1.world`, and has no
+  `BEFORE_TRANSLUCENT` at all. The curtain draws at `AFTER_TRANSLUCENT`, the earlier of the two
+  candidates late enough for a translucent overlay. Which of them is right was settled by the
+  visual pass, not by the class list.
+
+The Dev-Harness had to come down with it: its Forge and Fabric modules declared `[1.21.10,)` and
+`>=1.21.10`, so both loaders would have refused the jar outright and those clients could not be
+driven at all. They now compile against 1.21.8 and declare an open range, which is what the
+NeoForge module has always done. Both Minecraft lines were then re-run on the lowered harness,
+because a jar compiled against 1.21.8 can still meet a `NoSuchMethodError` on 1.21.10.
+
+**The boundary below is clean.** NeoForge shipped no stable 1.21.9 — its release lines run 21.5,
+21.8, 21.10, 21.11 — so there is nothing between this branch and `1.21.10-multiloader` to argue
+about. The same gap sits at 1.21.6/1.21.7 below this one.
+
+For 1.21.10 see `1.21.10-multiloader`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4,
+`1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neoforge`. `1.21.8-neoforge` is the NeoForge-only
+branch this one supersedes for NeoForge, and still the place its own climb is recorded.
 
 The screenshots were looked at, not just counted. The curtain renders correctly against real
 terrain — occluded by a hillside, depth and transparency intact — so the render pipeline
