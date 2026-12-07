@@ -130,11 +130,18 @@ instrument broke first".
 | 1.21.10 | 21.10.64 | yes | 20/20 | 14/14 | 15/15 |
 | 1.21.11 | 21.11.48 | yes | 20/20 | 14/14 | 15/15 |
 
-**Re-measured after the passes converged.** The five scripts in `testing/` are byte-identical on
-every branch now, so their assertion counts are a property of the scripts rather than of this
-branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14, `admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
-Both rows above carry those counts, not the 9/9 and 8/8 the first 1.21.10 run printed;
-`neighbour-pass.ps1` has no column because it did not exist then.
+THE NEOFORGE-ONLY BRANCHES ARE A SEPARATE FAMILY. `1.21.1-neoforge` through `26.3-neoforge` carry
+five scripts, identical to each other and NOT to these: they predate strict mode, the
+PASS-COMPLETE sentinel and the shared modules, and each is the record of its own climb rather
+than a thing still being run. Measured, not assumed - only `frames.ps1` is shared by both
+families.
+
+**Re-measured after the passes converged.** The scripts in `testing/` are byte-identical on
+every multiloader branch, so their assertion counts belong to the scripts rather than to this
+branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14, `admin-pass.ps1` 15, `neighbour-pass.ps1`
+10, `server-pass.ps1` 28, `twoplayer-pass.ps1` 10. Both rows above carry those counts, not the
+9/9 and 8/8 the first 1.21.10 run printed; `neighbour-pass.ps1` has no column because it did not
+exist then.
 
 All three loaders ran green at their floors: NeoForge 21.10.63, Forge 60.0.19 and Fabric API
 0.137.0, each 20/20 loading and 14/14 visual, through `floor-probe.sh all:1.21.10-multiloader`.
@@ -153,11 +160,13 @@ changing them.
 
 | | loading | visual | admin | neighbour | server | two-player |
 |---|---|---|---|---|---|---|
-| NeoForge 21.11.48 | 20 | 14 | 15 | 10 | 9 | 10 |
-| Forge 1.21.11-61.2.5 | 20 | 14 | 15 | 10 | 9 | 10 |
-| Fabric 0.141.7+1.21.11 | 20 | 14 | 15 | 10 | 9 | 10 |
+| NeoForge 21.11.48 | 20 | 14 | 15 | 10 | 28 | 10 |
+| Forge 1.21.11-61.2.5 | 20 | 14 | 15 | 10 | 28 | 10 |
+| Fabric 0.141.7+1.21.11 | 20 | 14 | 15 | 10 | 28 | 10 |
 
-234 assertions, no failures. Parchment 2025.12.20.
+291 assertions, no failures. Parchment 2025.12.20. The server column was 9 until the two gaps
+below were closed; the other five passes are unchanged by that work, which is itself the check
+that extracting their shared parts changed nothing.
 
 The screenshots were looked at, not just counted. The curtain renders correctly against real
 terrain — occluded where a dirt column stands in front of it, transparent over water, the ground
@@ -556,6 +565,86 @@ The delete confirmation is wall-clock, not ticks: two clicks more than three sec
 instead of confirming, the region survives, and nothing reports an error. The pass was written
 that way the first time and passed for the wrong reason until the screenshot was checked.
 
+### What the panel and the save path had never been asked
+
+Two gaps closed together, both of them things a single process cannot be asked about, and both
+found by looking at what the passes DID rather than at what they were named.
+
+**The panel's buttons had never been pressed on a dedicated server.** `admin-pass` clicks Go and
+Delete, and has since the panel existed - but in single player, where the click, the action and
+the teleport all happen in one JVM, and the player is always the host, always an operator, and
+always the owner of everything listed. `server-pass` opened the panel across a socket, asserted
+that the payload had arrived and decoded, and then pressed Escape. Sections 7-10 press the
+buttons: the click is handled on the client, the action travels as a payload, the teleport and
+the delete happen in another process, and the position read back comes over the connection. The
+teleport call is the one that was rewritten for 1.21.3, and until now its only cross-process
+evidence was that the panel had opened.
+
+**One region made a whole class of bug invisible.** Every panel assertion on this project - here
+and in `admin-pass` - ran against a world holding exactly one region. A panel that ignored the row
+it was handed and acted on whatever the store yielded first would have passed all of them. There
+are two now, of different sizes, and the one that survives a delete names which the panel actually
+acted on.
+
+Which row is which is **measured, not assumed**. The panel lists regions in the store's iteration
+order, which is a hash order - the same thing that made the old `Region-Count` a coin toss. So Go
+is clicked first and the landing position says which region row 0 was; Delete is then checked
+against the other one. The transcript prints the deduction:
+
+    row 0 is the 2 chunk region; deleting it should leave the 1 chunk one
+    regions after deleting row 0: Dev=1
+
+**A third session, for `setDirty()`.** `RegionStore` is `SavedData`, which is written only when
+something has called `setDirty()` on it; a store the game believes is clean is skipped by both
+`save-all` and the shutdown save, silently and by design. So a mutation that changes the store in
+memory and forgets to mark it is invisible for the whole of the session it happens in - every read
+comes out of the same in-memory object and agrees with itself perfectly.
+
+Phases 1 and 2 structurally could not catch that. Phase 1 CREATES a region, and creation marks the
+store dirty, so anything else that session did reaches the disk carried by that. Phase 2 only
+READ. Phase 2 now makes one edit - it grows the region by a chunk - in a session that has done
+nothing else and asks for no save at all, and phase 3 reads the answer back after a second
+restart. The only thing that can get that edit onto the disk is the grow path having marked the
+store itself.
+
+**The new assertion was checked by breaking it**, which is the only way to know a green test has
+teeth. `RegionStore.reindex` is the single call the grow path makes, and with no merge involved it
+is the only `setDirty()` in the whole of phase 2. With that one line commented out:
+
+| | phase 1 | phase 2 | phase 3 |
+|---|---|---|---|
+| intact | 23 pass | 3 pass | 2 pass |
+| `setDirty()` removed from `reindex` | 23 pass | 3 pass | **1 pass, 1 fail** |
+
+and the failure names its own cause: `chunks=2 - the grow changed memory only; setDirty was not
+called`. The line was restored afterwards.
+
+`server-pass` goes from 9 assertions to 28.
+
+### The instruments were sharing less than they looked
+
+Driving the same screen from two passes meant the panel's layout had to stop being written down
+twice, so it is `panel.ps1` now, and the `ckc inspect` reader is `regions.ps1`. That second one
+was overdue: four passes read the same command's output and **no two of them agreed**. Three still
+carried the `region 1/` reading already found to be a coin toss on hash order; `loading-pass` had
+a fourth that read the denominator of `region 1/N` instead, which is the mod's own count and is
+right. `Region-Total` now does both and throws if they disagree - which is what a truncated chat
+buffer looks like, and would otherwise silently turn every region reading into a reading of a
+subset.
+
+**Extracting it found the same trap one level further out.** `return ,$array` is undone by
+ASSIGNMENT, not by `@()`. Measured rather than reasoned:
+
+| rows returned | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `@(Region-Rows $x).Count` | 1 | 1 | 1 | 1 |
+| `$r = Region-Rows $x; @($r).Count` | 0 | 1 | 2 | 3 |
+
+Always 1, whatever came back - it does not depend on the data at all, which makes it worse than
+the pipeline form of the same mistake already written up here. Both of the new module's first
+callers had it. One of them failed this pass over a world that was correctly empty, which is how
+it was found.
+
 ## What is still not covered
 
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
@@ -572,5 +661,5 @@ network call.
 
 *(The panel on 1.21 and 1.21.1 used to be listed here. `admin-pass.ps1` has since been
 back-ported to the `1.21.1-neoforge` branch, where the older six-argument `teleportTo` overload
-passes the same assertions. No count here: the passes are byte-identical on every branch now, so
-their counts are a property of the scripts and are recorded once, under "Run results".)*
+passes the same assertions. No count here: the passes are byte-identical on every multiloader
+branch, so their counts are a property of the scripts and are recorded once, under "Run results".)*
