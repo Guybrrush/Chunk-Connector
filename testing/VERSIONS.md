@@ -147,8 +147,12 @@ where the three loaders diverge most — one new variable rather than two.
 | | loading | visual | admin | neighbour | server | two-player |
 |---|---|---|---|---|---|---|
 | NeoForge 21.8.57 | 20 | 14 | 15 | 10 | 9 | 10 |
-| Forge 1.21.8-58.1.26 | 20 | 14 | 15 | 10 | — | 10 |
-| Fabric 0.136.1+1.21.8 | 20 | 14 | 15 | 10 | — | 10 |
+| Forge 1.21.8-58.1.26 | 20 | 14 | 15 | 10 | 9 | 10 |
+| Fabric 0.136.1+1.21.8 | 20 | 14 | 15 | 10 | 9 | 10 |
+
+The server pass runs on all three here too. It writes its config to the same three places it does
+on `1.21.10-multiloader` — NeoForge beside the server jar, Forge and Fabric inside the world —
+so that difference is a property of the loaders rather than of a Minecraft version.
 
 **The render seam changed shape to get here, and is better for it.** It took `LevelRenderState`,
 the type all three loaders hand over on 1.21.9 and later — but the shared body only ever reads one
