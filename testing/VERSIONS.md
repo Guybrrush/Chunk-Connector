@@ -134,9 +134,49 @@ instrument broke first".
 every branch now, so their assertion counts are a property of the scripts rather than of this
 branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14, `admin-pass.ps1` 15, `neighbour-pass.ps1` 10.
 
-This branch is the only one with three loaders, and all three ran green at their floors: NeoForge
-21.10.63, Forge 60.0.19 and Fabric API 0.137.0, each 20/20 loading and 14/14 visual, through
-`floor-probe.sh all:1.21.10-multiloader`.
+All three loaders ran green at their floors: NeoForge 21.10.63, Forge 60.0.19 and Fabric API
+0.137.0, each 20/20 loading and 14/14 visual, through `floor-probe.sh all:1.21.10-multiloader`.
+
+This was the only branch with three loaders until `1.21.8-multiloader`, which carries the same
+layout down one Minecraft line. See that branch for its own results.
+
+## What one player on one process could not reach
+
+Two passes were added after the four above, because the four share a shape that hides a whole
+class of behaviour: one client, running an integrated server, owning everything in the world.
+
+`server-pass.ps1` (9 assertions, two phases) puts the client and the server in separate
+processes, which is the only way to reach the payload layer, `RegionSync`'s send paths and the
+`ServerPlayer` entry points of `AdminService`. The server is stopped and restarted between the
+phases, so the persistence assertions are about what the server **wrote** rather than about what
+was still in memory. The runner owns the restart; the pass cannot.
+
+`twoplayer-pass.ps1` (10 assertions) adds a second client, and with it the distinctions that
+collapse when there is only one player:
+
+- `RegionSync.sendToAll` iterates `level.players()`. With one of them it is `sendTo` by another
+  name, and "everyone in the dimension gets the new picture" is never tested. B's frame is
+  measured before and after A edits a region, and must gain a block of one hue.
+- Every region belongs to the only player there is, so the owner checks in `RegionEditor` can
+  never refuse. Both refusals are now read off the action bar, where the mod puts them.
+- The only player is an operator, so the permission gate on `/ckc` has only been tested from the
+  side that passes. A is an operator and B is not, asserted both ways at join time — a B that
+  happened to be one would make every permission assertion pass for the wrong reason.
+
+**A refused link still claims the chunk.** Found by this pass rather than stated anywhere: when B
+right-clicks a chunk next to a region owned by A, the mod says the neighbour is someone else's and
+declines to connect — and B ends up owning a new one-chunk region there. Defensible, since it
+refused to *join* rather than to *claim*, but it is behaviour nobody had written down, and the
+pass now prints the whole region table on every read so it stays visible.
+
+| | loading | visual | admin | neighbour | server | two-player |
+|---|---|---|---|---|---|---|
+| NeoForge 21.10.64 | 20 | 14 | 15 | 10 | 9 | 10 |
+| Forge 1.21.10-60.1.18 | 20 | 14 | 15 | 10 | — | 10 |
+| Fabric 0.138.4+1.21.10 | 20 | 14 | 15 | 10 | — | 10 |
+
+The server pass is NeoForge-only so far: it asserts against the config file each loader writes,
+and the Forge and Fabric candidate paths are in the script but have not been run.
 
 The sentence and table above record the earlier climb, with the pre-convergence scripts, and are
 left as they were measured.
