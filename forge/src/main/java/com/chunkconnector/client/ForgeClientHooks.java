@@ -85,27 +85,43 @@ public final class ForgeClientHooks {
 
         // FORGE 64 REMOVED targets(), WHICH THE COMMENT THIS REPLACES HAD ANTICIPATED.
         //
-        // The branch before this one overrode targets(LevelTargetBundle, FramePass) because it was
-        // the one method the whole Forge 60 range reached: 60.0.19 had no three-argument extracts
-        // at all, so overriding that instead would have declared nothing there and let the pass be
-        // culled across the older half of the range. It said that when Forge removed targets() the
-        // replacement would be a thing to measure. Measured, from 64.1.6's own sources:
+        // The branch before this one overrode targets(LevelTargetBundle, FramePass), and said that
+        // when Forge removed it the replacement would be a thing to measure rather than guess at.
+        // Measured. At 64.1.6 the interface is:
         //
-        //   extracts(bundle, pass)                 deprecated, forRemoval, since 26.2
-        //   extracts(bundle, pass, deltaTracker)   defaults to delegating to the two-argument one
+        //   extracts(bundle, pass)                 default, deprecated, forRemoval since 26.2
+        //   extracts(bundle, pass, deltaTracker)   default, delegates to the two-argument one
         //   executes(state)                        abstract
         //
-        // and insertForgePasses calls the THREE-argument one directly, so that is what to override.
-        // The old reason for preferring the deprecated overload was a floor this branch does not
-        // have: Forge 64 is the first build line of 26.1.2 and the three-argument form is in all of
-        // it. Which build of 64 is actually the floor is still floor-probe's question, not this
-        // file's - but on both candidates the method exists.
+        // BOTH ARE OVERRIDDEN, AND THAT IS THE MEASUREMENT, NOT BELT AND BRACES. Reading
+        // PassDefinition out of all 24 published Forge 64 universal jars with javap - the method
+        // the 1.21.10 comment below describes, for the bug it describes - puts a break inside the
+        // line:
         //
-        // WHAT IT WRITES IS UNCHANGED, and that part is not cosmetic. Forge's own javadoc now spells
-        // out what cost a run to find here: a pass that binds no target is reachable from nothing,
-        // identifyPassesToKeep drops its Runnable, and the curtain silently never draws. Writing
-        // main is both the required fallback binding and what puts the curtain over everything the
-        // frame has already drawn.
+        //   64.0.0 .. 64.0.13   extracts(bundle, pass) is ABSTRACT; no three-argument form exists
+        //   64.0.14 .. 64.1.6   both are default, and insertForgePasses calls the three-argument one
+        //
+        // So a pass overriding only the three-argument form is not a PassDefinition at all below
+        // 64.0.14: the two-argument one is left unimplemented and the first frame dies with the
+        // same AbstractMethodError that 60.0.0 produced one Minecraft line down. Overriding only
+        // the two-argument form would work everywhere today and break on 26.2, where it is
+        // scheduled for removal.
+        //
+        // Overriding both reaches all 24 builds and survives the removal, for four lines and one
+        // suppression. The alternative was declaring forge_version_range=[64.0.14,) and shutting
+        // out 13 builds that work.
+        //
+        // WHAT THEY WRITE IS THE SAME LINE, and that part is not cosmetic. Forge's own javadoc now
+        // spells out what cost a run to find here: a pass that binds no target is reachable from
+        // nothing, identifyPassesToKeep drops its Runnable, and the curtain silently never draws.
+        // Writing main is both the required fallback binding and what puts the curtain over
+        // everything the frame has already drawn.
+        @SuppressWarnings("removal")
+        @Override
+        public void extracts(LevelTargetBundle bundle, FramePass pass) {
+            bundle.main = pass.readsAndWrites(bundle.main);
+        }
+
         @Override
         public void extracts(LevelTargetBundle bundle, FramePass pass, DeltaTracker deltaTracker) {
             bundle.main = pass.readsAndWrites(bundle.main);
