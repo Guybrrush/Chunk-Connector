@@ -448,7 +448,7 @@ if ($Phase -eq 1) {
     Check 'linking a third chunk grew the existing region in memory' `
         ((Region-Count $grown) -eq 3) "chunks: $(Region-Count $grown)"
 
-} else {
+} elseif ($Phase -eq 3) {
 
     '--- 13. the edit survived too, so the grow marked the store dirty'
     # The payoff for section 12. Three chunks here means the grow called setDirty() and the
@@ -472,6 +472,14 @@ if ($Phase -eq 1) {
     Check 'the three chunk region came back, so the edit was marked dirty and saved' `
         ($chunks -eq 3) `
         ("chunks=$chunks" + $(if ($chunks -eq 2) { ' - the grow changed memory only; setDirty was not called' } else { '' }))
+
+} else {
+    # NOT A CATCH-ALL ANY MORE, and the reason is a real failure mode rather than tidiness.
+    # While this script had two phases, phase 3 fell into the `else` and ran phase 2 again - which
+    # asserts that a region survived a restart, and passes. A runner asking for a phase this script
+    # did not have would have been told everything was fine, which is the exact shape of every
+    # other bug on this project: a measurement answering confidently about something else.
+    throw "server-pass.ps1 was asked for phase $Phase, which it does not have (1, 2 or 3)"
 }
 
 ''
