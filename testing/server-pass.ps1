@@ -221,14 +221,33 @@ if ($Phase -eq 1) {
     # Still worth separating from phase 2. A store that writes nothing and a store that reads
     # nothing back are different bugs that look identical from inside one session, and this is the
     # half that says the bytes reached the disk.
+    # TWO LAYOUTS, AND NEITHER MOVE WAS THE MOD'S DOING - the same pair loading-pass.ps1 lists,
+    # here against a DEDICATED server's world rather than a single-player save:
+    #
+    #   1.21.1 .. 1.21.11   <world>/data/chunkconnector_regions.dat
+    #   26.1 onward         <world>/dimensions/minecraft/overworld/data/chunkconnector/regions.dat
+    #
+    # 26.1 turned the SavedData id from a String into an Identifier, so the id became a directory
+    # plus a file name rather than a file name, and the per-dimension folders were renamed in the
+    # same release. Both spellings are listed and the first that exists is used; the run prints
+    # which one it found, because that is the part a reader would otherwise have to guess at.
+    #
+    # Caught by this assertion failing on all three loaders at once on the first 26.1 battery,
+    # which is the shape that says instrument rather than mod - and the file was on disk the whole
+    # time, under the other name.
     Send-Verb 'cmd save-all flush' | Out-Null
-    $dat = Join-Path $ServerDir "$Level\data\chunkconnector_regions.dat"
-    $saved = $false
-    for ($i = 0; $i -lt 20 -and -not $saved; $i++) {
+    $datCandidates = @(
+        (Join-Path $ServerDir "$Level\data\chunkconnector_regions.dat"),
+        (Join-Path $ServerDir "$Level\dimensions\minecraft\overworld\data\chunkconnector\regions.dat")
+    )
+    $dat = $null
+    for ($i = 0; $i -lt 20 -and $null -eq $dat; $i++) {
         Start-Sleep -Milliseconds 500
-        if (Test-Path $dat) { $saved = $true }
+        $dat = $datCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     }
-    Check 'save-all puts the regions on the server''s disk' $saved "expected $dat"
+    Check 'save-all puts the regions on the server''s disk' ($null -ne $dat) `
+        ("none of these exist: " + ($datCandidates -join '  |  '))
+    if ($dat) { "  store on disk: $($dat.Substring($ServerDir.Length + 1))" }
 
     '--- 6. the admin panel crossed the socket -----------------------'
     # THE PAYLOAD ASSERTION. /ckc admin_panel makes the server call AdminService.open, which sends
