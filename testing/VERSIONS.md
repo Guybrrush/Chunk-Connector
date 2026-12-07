@@ -149,45 +149,37 @@ All three loaders ran green at their floors: NeoForge 21.10.63, Forge 60.0.19 an
 This was the only branch with three loaders until `1.21.8-multiloader`, which carries the same
 layout down one Minecraft line. See that branch for its own results.
 
-## This branch: the multiloader layout, one Minecraft line up
+## This branch: the first unobfuscated Minecraft
 
-Branched from `1.21.10-multiloader`, and taken after `1.21.8-multiloader` deliberately. 1.21.8
-was done first because its delta does not touch the payload classes, which is where the three
-loaders diverge most — that rung proved the structure with one new variable. This rung is the
-other one: 1.21.11 rewrites `ResourceLocation` and the permission API, both of which run straight
-through the payloads and every entry point, and it was worth knowing the layout was sound before
-changing them.
+Branched from `1.21.11-multiloader`. The smallest version jump on this page by Minecraft's own
+numbering, and the largest by what it changed underneath: **26.1 is the first release Mojang ships
+unobfuscated**, and that moved the toolchain rather than the mod.
 
 | | loading | visual | admin | neighbour | server | two-player |
 |---|---|---|---|---|---|---|
-| NeoForge 21.11.48 | 20 | 14 | 15 | 10 | 28 | 10 |
-| Forge 1.21.11-61.2.5 | 20 | 14 | 15 | 10 | 28 | 10 |
-| Fabric 0.141.7+1.21.11 | 20 | 14 | 15 | 10 | 28 | 10 |
+| NeoForge 26.1.2.130 | 20 | 14 | 15 | 10 | 28 | 10 |
+| Forge 26.1.2-64.1.6 | 20 | 14 | 15 | 10 | 28 | 10 |
+| Fabric 0.155.4+26.1.2 | 20 | 14 | 15 | 10 | 28 | 10 |
 
-291 assertions, no failures. Parchment 2025.12.20. The server column was 9 until the two gaps
-below were closed; the other five passes are unchanged by that work, which is itself the check
-that extracting their shared parts changed nothing.
+291 assertions, no failures. **No Parchment**, and not by choice: it publishes per Minecraft
+version and its data stops at 1.21.11, because from here there is nothing left for it to name.
+Java 25, which 26.1 requires of the game itself — a 21 toolchain will not even load.
 
-The screenshots were looked at, not just counted. The curtain renders correctly against real
-terrain — occluded where a dirt column stands in front of it, transparent over water, the ground
-glow and the top fade both intact — so the render type survived being rebuilt on `RenderSetup`.
-The chunk-map overlay still draws, and corner posts still read as posts rather than as seams.
+The screenshots were looked at, not just counted. The curtain still blends through itself, which
+is the evidence that one `DepthStencilState` record is carrying what `withDepthWrite(false)` did;
+it is occluded correctly where terrain stands in front of it; and both HUD elements draw through
+the renamed `GuiGraphicsExtractor` — the chunk map in its corner with the player marker, and the
+crosshair readout tinted to match its region.
 
-**The loader modules needed nothing.** Forge 61 and Fabric API 0.141.7 present the same render
-and event surfaces their 1.21.10 counterparts did, so every change on this rung is in `common/`
-except the `Identifier` rename, which is a rename everywhere. That is the first rung where the
-three loader modules have been silent, and it is the layout paying for itself: the whole 1.21.11
-delta lands in one copy of the code.
+**And the loader modules were not silent this time**, which ends the run 1.21.11 started. All three
+needed work, and in Fabric's case so did both instruments. The sections below are in the order the
+rung actually went: the mod's own delta was the known quantity, and the toolchain was not.
 
-**Nothing was read off the jars this time.** On 1.21.8 two findings had to be taken from `javap`
-because analogy with 1.21.10 would have been wrong. Here analogy held, and the reason is worth
-separating from luck: 1.21.8 was a step *down* into a Forge generation with a different bus model,
-while 1.21.11 is a step up within the same one. Stepping down is where the surprises were.
-
-For 1.21.10 see `1.21.10-multiloader`; for 1.21.8, `1.21.8-multiloader`; for 1.21.5,
-`1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`; for 1.21 and 1.21.1,
-`1.21.1-neoforge`. `1.21.11-neoforge` is the NeoForge-only branch this one supersedes for
-NeoForge, and remains the place its own port is recorded in first-person detail.
+For 1.21.11 see `1.21.11-multiloader`; for 1.21.10, `1.21.10-multiloader`; for 1.21.8,
+`1.21.8-multiloader`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`;
+for 1.21 and 1.21.1, `1.21.1-neoforge`. `26.1-neoforge` is the NeoForge-only branch this one
+supersedes for NeoForge, and remains the place its own port is recorded in first-person detail —
+it is also the reference this port's vanilla half was taken from.
 
 ## What one player on one process could not reach
 
@@ -445,6 +437,188 @@ Changing who may administer regions is a feature, and belongs in a commit that s
 `Compat` shims resolve `ResourceKey.location()`/`identifier()` by name search and `Registry
 .getKey`'s changed return type by not naming the type — both written on the previous rung
 *against* this one, from the probe. The jars built for 1.21.8 ran unchanged on 1.21.11.
+
+### What 26.1 needed in the mod
+
+The vanilla half of this rung was a known quantity before it started: the port came off the
+`1.21.11-neoforge -> 26.1-neoforge` delta, which is a finished green port of the same code in the
+single-loader layout. Fifteen files, and every change in one of six shapes.
+
+| | |
+|---|---|
+| `ChunkPos` is a record | `toLong`/`asLong` are `pack`, `new ChunkPos(long)` is `unpack`, `new ChunkPos(BlockPos)` is `containing`, and `.x`/`.z` are `.x()`/`.z()` |
+| `GuiGraphics` | is `GuiGraphicsExtractor`, `render()` is `extractRenderState()`, `drawString` is `text`, `drawCenteredString` is `centeredText` |
+| `RenderPipeline` | `withDepthWrite(false)` is gone; the test and the flag are one `DepthStencilState` record |
+| `LevelRenderState` | moved to `renderer.state.level` |
+| `SavedDataType` | its id is an `Identifier`, which moves the file |
+| `ServerPlayer` | `displayClientMessage(c, true)` is gone; `sendOverlayMessage(c)` is the same call |
+
+**The one that was not a rename was `ChunkPos.pack`**, and it is the only change on this rung that
+could have corrupted a world. Those longs are the saved bytes of every region, written through
+`ChunkRegion.CODEC`. Checked rather than assumed: 26.1's `pack` is
+`x & 0xFFFFFFFFL | (z & 0xFFFFFFFFL) << 32`, character for character the old `asLong`, and
+`unpack` reads the halves back the way the old constructor did. Identical layout, so the rename
+was safe to apply mechanically — which, had it not been, it would not have been, and nothing would
+have complained until someone opened an old world.
+
+**The saved-data id does move the file, and nothing migrates it.** `chunkconnector_regions` becomes
+`chunkconnector:regions`, which resolves as a directory plus a name rather than a name, so the
+store is `data/chunkconnector/regions.dat` under the dimension. Vanilla moved with it in the same
+release — `chunk_tickets.dat` is `data/minecraft/chunk_tickets.dat` now — and
+`SavedDataStorage.readSavedData` has no legacy fallback path. Not a regression this branch can
+fix: a 1.21.11 world cannot be opened by 26.1 at all without vanilla's own world upgrade.
+`loading-pass.ps1` already knew both layouts, from the 26.x NeoForge branches; `server-pass.ps1`
+did not, which is one of the two rig faults below.
+
+**NeoForge reshuffled the render stages** and `AfterParticles` is not among them: the eight named
+after what had just been drawn became eight named after vanilla's opaque/translucent features
+split. `RegionHighlightRenderer`'s own comment picks the replacement without a judgement call,
+which is what that comment is for — the last stage before weather, here `AfterTranslucentParticles`,
+whose javadoc says it fires after translucent particle features. Same position, same guarantee.
+
+**Forge 64 removed `FramePassManager.PassDefinition.targets()`**, which the comment being replaced
+had anticipated in writing. It said the replacement would be a thing to measure rather than guess
+at, so it was measured — and measuring it found more than the replacement. See below.
+
+**Fabric API moved its whole surface in one release**, following vanilla's long-running "world" to
+"level" rename through its own package names: `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN`,
+`ServerEntityLevelChangeEvents`, `ServerTickEvents.END_LEVEL_TICK`,
+`PayloadTypeRegistry.clientboundPlay`/`serverboundPlay`, `CreativeModeTabEvents`. Every one read
+off the 0.155.4 jar rather than inferred, which mattered for the render stage: the new list holds
+no `BEFORE_TRANSLUCENT` under any name, and `BEFORE_TRANSLUCENT_TERRAIN` is what that one became
+rather than a different position in the frame. Nothing in it changed shape — four renames and a
+package move, no new arguments, no new types.
+
+### MOJANG STOPPED OBFUSCATING, WHICH IS A FACT ABOUT FABRIC
+
+The compile probe said almost nothing about this rung, because the thing that had to change first
+was not in the mod at all. `:fabric:compileJava` failed before reading a single source file:
+
+    Failed to setup Minecraft, java.lang.RuntimeException:
+    Failed to find official mojang mappings for 26.1.2
+
+Measured on Mojang's own version manifests, which is where this is decidable rather than
+inferable:
+
+| | `client_mappings` | `server_mappings` |
+|---|---|---|
+| 1.21.11 | yes | yes |
+| 26.1, 26.1.1, 26.1.2 | **none** | **none** |
+
+There is nothing left to deobfuscate — the client jar holds 10,888 `net/minecraft/...` classes and
+no short obfuscated ones at its root — so no mappings file is published. Fabric's own metadata says
+the same from the other side: `intermediary` for 26.1.2 is version `0.0.0` and the Yarn list for it
+is empty. Yarn is no longer offered at all.
+
+**NeoForge and Forge were never affected, for the same reason that broke Fabric.** Their `official`
+mapping channel has no work to do, so both toolchains simply stopped doing it. Which is why the
+three 26.x NeoForge branches were finished long before this one, and why this page's Fabric column
+was the whole of the problem.
+
+Loom did not need a bump. It **split**:
+
+    net.fabricmc.fabric-loom        non-obfuscated, 26.1 and newer
+    net.fabricmc.fabric-loom-remap  obfuscated, 1.21.11 and older
+    fabric-loom                     the old short id, now an alias of -remap
+
+at the same 1.19.7 — which is why pinning a newer version would never have helped, and why the
+failure named a missing download rather than an unsupported version. Three consequences in the
+module, all mechanical once the plugin is right: no `mappings` dependency and no replacement for
+it, `mod*` configurations become the plain Gradle ones, and `jar` is the finished artifact rather
+than `remapJar`. A fourth is in the access widener, which the non-remapping plugin refuses in the
+`named` namespace — "Expected official namespace for access widener entry, found: named". With one
+namespace holding Mojang's names, the entry is unchanged and only the declared namespace moved.
+
+### The instruments split, and only one of them could
+
+Neither instrument could reach 26.1 when this rung started, and the two needed opposite answers.
+
+`Version-Runner`'s Fabric host had written its own ceiling down at 1.21.11, with the measurements,
+and ended "lifting it means a Loom that tolerates an unobfuscated game". That Loom existed. The
+host applies whichever of the two the launched version calls for — both ids on the classpath with
+`apply false`, one applied by name, chosen on the Minecraft major parsed as a number so it keeps
+answering on 27 — and the `mappings` declaration is conditional with it, because the non-remapping
+plugin has no such configuration to put a line in.
+
+`Dev-Harness` could not do that, and the difference is the point. A host produces nothing: it
+downloads a client and launches it, so there is nothing to confuse and one set of run directories
+is better than two. The harness produces an ARTIFACT, and the two artifacts are not
+interchangeable in either direction — disassembled, its 1.21.8 jar carries 449 `class_NNNN` /
+`method_NNNN` references and the unobfuscated game has no such names.
+
+So the harness has a second Fabric module, `fabric26`, building `devharness-fabric26-0.1.0.jar`
+beside `devharness-fabric-0.1.0.jar` with neither glob matching the other. That breaks this
+project's own rule — one jar per loader, so that at every rung the mod changes and the instrument
+does not — and it is broken by Mojang rather than by choice: **Fabric now has two floors.**
+
+**Which one gets installed is resolved, not remembered.** `harness_module` picks `fabric26` from a
+Minecraft major of 26 or more, `harness_jar` takes the version as a required argument on every
+loader — a default would have meant a caller that forgot it silently installed a jar the loader
+cannot read — and `regression-sweep.sh` installs per rung rather than per loader, because a Fabric
+sweep spanning the boundary would otherwise have run half its rungs with the wrong instrument.
+
+That needed a `host_mc_version`, and writing it caught the mistake it exists for. A Fabric rung is
+named `<api>+<minecraft>`, so reading the leading number off `0.155.4+26.1.2` gives **0**, and 0 is
+below 26 — every 26.x Fabric run would have been handed the obfuscated jar and reported the
+instrument missing. It refuses on NeoForge, where a rung names a build and the Minecraft line is a
+convention that file cannot check.
+
+One source break in the harness, and it is the first the split FORCED rather than found:
+`Minecraft.resizeDisplay()` is `resizeGui()` at 26.1. All four modules share `Verbs.java`, so one
+of the two names cannot be written down literally — it goes through `Compat.resizeGui` and
+`invokeFirst` now, which is exactly what that shim is for. Checked as a rename before being treated
+as one: 26.1's `resizeGui` does the same four steps in the same order.
+
+### Forge 64 has a break inside it, and the declared range was wrong
+
+`forge_version_range` said `[64.0.0,)` — the optimistic whole-line default every unprobed
+multiloader branch starts with — and this is the rung where that default was false.
+
+Read `FramePassManager.PassDefinition` out of all 24 published Forge 64 universal jars with
+`javap`, which is the method the 1.21.10 entry describes for exactly this class of bug:
+
+| builds | `extracts(bundle, pass)` | `extracts(bundle, pass, deltaTracker)` |
+|---|---|---|
+| 64.0.0 .. 64.0.13 | **abstract** | does not exist |
+| 64.0.14 .. 64.1.6 | default, deprecated for removal at 26.2 | default, and what `insertForgePasses` calls |
+
+So a pass overriding only the three-argument form is not a `PassDefinition` at all below 64.0.14 —
+the two-argument one is left unimplemented and the first rendered frame dies with the same
+`AbstractMethodError` 60.0.0 produced one Minecraft line down. Overriding only the two-argument
+form works everywhere today and breaks at 26.2.
+
+Overriding **both** reaches all 24 builds and survives the removal, for four lines and one
+suppression; the alternative was declaring `[64.0.14,)` and shutting out 13 builds that work. Every
+other part of the Forge surface this module touches — `AddFramePassEvent`,
+`AddGuiOverlayLayersEvent`, `executes(LevelRenderState)` — is identical at both ends of the line,
+so this is the only break in it.
+
+Measured from the jars, not run. `floor-probe.sh` has no Forge rung above `1.21.10-multiloader`, so
+`[64.0.0,)` is what the API admits rather than what a client has been seen to do.
+
+### Two rig faults, both caught by failing on all three loaders at once
+
+Which is a shape worth naming on its own. The mod cannot be wrong three different ways
+simultaneously, so a failure identical across NeoForge, Forge and Fabric is about the instrument
+before anything is read. Both of these were, and both were 26.1 renaming a sentence.
+
+**The operator check.** All six server and two-player passes aborted with `not_operator`. The grant
+had taken and the command had run — 26.1 reworked `/time` into per-dimension time with time
+markers, so the admin-command line in the server log changed:
+
+    1.21.x   [Dev: Set the time to 6000]
+    26.1     [Dev: Set minecraft:overworld to time marker minecraft:noon]
+
+`time set noon` is accepted by both, so only the check needed widening. It mattered for the second
+client too, where the check is INVERTED: against the old pattern alone, B would have looked
+correctly refused on 26.1 while actually being unmeasured either way.
+
+**The save-path assertion**, which is the mod's own id change arriving somewhere that had not been
+updated for it. `server-pass.ps1` still hardcoded the first layout and the file was on the server's
+disk the whole time under the other name. Both spellings are listed now, and the change was
+propagated to the three sibling multiloader branches unchanged — the pass scripts being
+byte-identical across them is what makes their assertion counts a property of the scripts, and what
+makes a count that differs mean something.
 
 ### The instrument broke first
 
@@ -714,6 +888,20 @@ assertion counts being a property of the scripts and recorded in one place - a n
 supposed to match across branches is a number that says something when it does not.
 
 ## What is still not covered
+
+**The floors on this branch are declared, not measured.** `floor-probe.sh` has rungs for
+`1.21.10-multiloader` and nothing above it, so `neo_version_range`, `forge_version_range` and
+`fabric_api_range` here say what the API admits rather than what a client has been seen to do.
+The NeoForge one is inherited from `26.1-neoforge`, which was probed; the Forge one is the jar
+measurement described above, which is a stronger claim than the usual whole-line default and
+still not a run; the Fabric one is a guess of the same kind every multiloader branch above
+1.21.10 has carried.
+
+**Opening a pre-26.1 world.** The store moved, nothing migrates it, and that is recorded above as
+a thing this branch cannot fix — but it is also not *tested*. Every pass starts from a world this
+version created. What a player with a 1.21.11 save actually sees after vanilla's own world upgrade
+runs is unmeasured, and "their regions are gone" is the expected answer rather than a verified one.
+
 
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
 packet is not a command and anything can send one. Proving that needs a second, unprivileged
