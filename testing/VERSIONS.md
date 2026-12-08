@@ -158,6 +158,38 @@ The server pass runs on all three here too. It writes its config to the same thr
 on `1.21.10-multiloader` — NeoForge beside the server jar, Forge and Fabric inside the world —
 so that difference is a property of the loaders rather than of a Minecraft version.
 
+### The declared Forge range was false, and the probe is what found it
+
+Every row above was measured at the top of its line. The floors were not measured at all: this
+branch was ported from `1.21.10-multiloader` and shipped the ranges it inherited, which for Forge
+meant the optimistic whole-line `[58.0.0,)` that every unprobed branch starts with. Probing all
+three for the first time: NeoForge 21.8.9 green, Fabric API 0.136.0 green, and Forge 58.0.0
+**BROKEN**, before a frame:
+
+    java.lang.NoClassDefFoundError: net/minecraftforge/client/FramePassManager$PassDefinition
+    Failed to complete lifecycle event CONSTRUCT, 1 errors found
+
+`PassDefinition` read out of all 35 published Forge 58 universal jars with `javap` — the method
+the 1.21.10 entry below describes, for exactly this class of bug — puts the boundary at the top
+of the class's own existence rather than inside its shape:
+
+| builds | `FramePassManager` |
+|---|---|
+| 58.0.0 .. 58.0.9 | **does not exist**; the mod cannot load |
+| 58.0.10 .. 58.1.19 | `targets(bundle, pass)` and `executes()` both abstract |
+| 58.1.20 .. 58.1.26 | both default, and `extracts(bundle, pass, deltaTracker)` arrives |
+
+So the floor is 58.0.10 and the branch declares `[58.0.10,)` — 25 of the 35 published builds,
+where the false range claimed all 35 and the mod could not load on ten of them. Probed green at
+58.0.10 on the full loading and visual passes. `targets()` is reachable across every build the
+range now admits: the abstract method that must be implemented below 58.1.20, the default the
+newer `extracts` delegates into above it.
+
+**The Fabric floor holds and is nowhere near tight.** `>=0.136.0` is green at 0.136.0 and admits
+2 of the 11 builds on this line; every Fabric API type this module names, with the member it uses,
+is present in all 11, down to 0.129.0. Lowering it means clearing the shipped range to ask the
+question, which is a separate decision.
+
 **The render seam changed shape to get here, and is better for it.** It took `LevelRenderState`,
 the type all three loaders hand over on 1.21.9 and later — but the shared body only ever reads one
 `Vec3` out of it, and the class does not exist below 1.21.9. A seam written in terms of it is a
