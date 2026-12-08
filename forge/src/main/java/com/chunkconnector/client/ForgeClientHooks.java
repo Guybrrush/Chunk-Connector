@@ -83,15 +83,24 @@ public final class ForgeClientHooks {
     // needs only the methods to exist, which is the weaker claim and the true one here.
     private static final class RegionPass implements FramePassManager.PassDefinition {
 
-        // targets() IS DEPRECATED FOR REMOVAL since 1.21.10, and overridden regardless: it is the
-        // one method the whole admitted range actually reaches. 60.0.19 calls
-        // extracts(bundle, pass) and 60.1.18 calls extracts(bundle, pass, deltaTracker), and on
-        // both builds that default delegates straight here. Overriding the undeprecated
-        // three-argument extracts instead would declare nothing on 60.0.19, where it does not
-        // exist - the pass would go back to being culled across the older half of the range,
-        // which is the very bug this is fixing. When Forge does remove targets(), the two
-        // extracts defaults have to start doing something else, and what replaces this is then a
-        // thing to measure rather than guess at now.
+        // targets() IS THE ONE METHOD THE WHOLE ADMITTED RANGE REACHES, and that is measured.
+        //
+        // PassDefinition read out of all 35 published Forge 58 universal jars with javap, which
+        // also found this branch's floor:
+        //
+        //   58.0.0 .. 58.0.9    FramePassManager does not exist; the mod cannot load at all
+        //   58.0.10 .. 58.1.19  targets(bundle, pass) and executes() are both ABSTRACT
+        //   58.1.20 .. 58.1.26  both are default, and extracts(bundle, pass, deltaTracker) arrives
+        //
+        // So across every build the range admits, targets() is either the abstract method that
+        // MUST be implemented or a default that the newer extracts delegates straight into.
+        // Overriding the three-argument extracts instead would declare nothing below 58.1.20,
+        // where it does not exist - the pass would go back to being culled over the older
+        // twenty-two builds, which is the very bug this is fixing.
+        //
+        // It is deprecated for removal from 1.21.10, and the branches above this one show both
+        // halves of that playing out: at Forge 61 executes(LevelRenderState) becomes the abstract
+        // one, and at Forge 64 targets() is gone and the pass overrides both extracts overloads.
         @SuppressWarnings("removal")
         @Override
         public void targets(LevelTargetBundle bundle, FramePass pass) {
