@@ -168,6 +168,42 @@ changing them.
 below were closed; the other five passes are unchanged by that work, which is itself the check
 that extracting their shared parts changed nothing.
 
+### One floor on this branch cannot be measured, and that is the toolchain's fault
+
+Every row above was measured at the top of its line, and the floors had never been measured at
+all — this branch shipped the ranges it inherited from `1.21.10-multiloader`. Probed: NeoForge
+21.11.42 green, Fabric API 0.141.0 green, and Forge `[61.0.0,)` **unreachable**. Forge 61.0.0 is
+the one build on its line that ForgeGradle cannot provision. It recompiles Minecraft from Forge's
+own published sources and javac refuses them, four minutes in, before the game exists:
+
+    EntitySelectorParser.java:34: error: a type with the same simple name is already defined
+                                         by the single-type-import of Doubles
+
+That is a failure in the instrument, not in the mod, and the distinction has teeth: a player
+installing 61.0.0 from the Forge installer never recompiles anything, so the range is not being
+lowered on the strength of it. 61.0.1 is the lowest build that provisions — found by resolving the
+host's runtime classpath once per build rather than by launching 34 clients — and it is green on
+the full loading and visual passes. `PassDefinition` read out of all 34 published Forge 61
+universal jars with `javap` says the shape is identical from 61.0.0 to 61.1.10, with
+`executes(LevelRenderState)` becoming abstract at 61.1.11 and the pass overriding it either way,
+so a green 61.0.1 is the closest reachable evidence for the floor itself. The probe's own verdict
+line says that rather than claiming the range.
+
+**That case taught `floor-probe.sh` something it had got wrong.** Its guard refused any candidate
+that was not exactly the declared floor, on the correct reasoning that a build *below* a floor is
+refused by the loader rather than by the API — so probing it would measure the floor. Above the
+floor the loader accepts it, and here that was the only thing measurable at all, so the guard
+compares versions now instead of strings. Field-wise and numeric: lexically 58.0.9 sorts above
+58.0.10, and a ten-build gap at the bottom of a Forge line is exactly what this project measures
+— see `1.21.8-multiloader`, where that gap was real.
+
+**The Fabric floor holds and is the loosest of the four branches.** `>=0.141.0` is green at
+0.141.0 and admits 8 of the 28 builds on this line. Every Fabric API type this module names, with
+the member it uses, is present from 0.137.0 up — `rendering.v1.world.WorldRenderEvents` is absent
+at 0.136.3 and present at 0.137.0, which is the same boundary `1.21.10-multiloader` found, because
+that release nested the class under `.world` on both lines at once. Twenty of the twenty-eight are
+shut out by a range nobody measured.
+
 The screenshots were looked at, not just counted. The curtain renders correctly against real
 terrain — occluded where a dirt column stands in front of it, transparent over water, the ground
 glow and the top fade both intact — so the render type survived being rebuilt on `RenderSetup`.
