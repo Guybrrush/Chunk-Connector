@@ -165,6 +165,12 @@ unobfuscated**, and that moved the toolchain rather than the mod.
 version and its data stops at 1.21.11, because from here there is nothing left for it to name.
 Java 25, which 26.1 requires of the game itself — a 21 toolchain will not even load.
 
+**All three loaders also ran green at their floors**, which was not true of this branch when the
+291 above were counted: NeoForge 26.1.2.71, Forge 26.1.2-64.0.0 and Fabric API 0.155.0, each
+20/20 loading and 14/14 visual, through `floor-probe.sh all:26.1-multiloader`. Every row in the
+table above was measured at the *top* of its line, so those are the other ends — and the Forge one
+is the end where `extracts(bundle, pass)` is still abstract.
+
 The screenshots were looked at, not just counted. The curtain still blends through itself, which
 is the evidence that one `DepthStencilState` record is carrying what `withDepthWrite(false)` did;
 it is occluded correctly where terrain stands in front of it; and both HUD elements draw through
@@ -593,8 +599,11 @@ other part of the Forge surface this module touches — `AddFramePassEvent`,
 `AddGuiOverlayLayersEvent`, `executes(LevelRenderState)` — is identical at both ends of the line,
 so this is the only break in it.
 
-Measured from the jars, not run. `floor-probe.sh` has no Forge rung above `1.21.10-multiloader`, so
-`[64.0.0,)` is what the API admits rather than what a client has been seen to do.
+**And then it was run.** `floor-probe.sh` gained a Forge rung for this branch at `26.1.2-64.0.0`,
+the far end of the line from the 64.1.6 all 291 assertions were measured on, and it came back green
+on the full loading and visual passes. The javap reading above is now a client that drew a frame at
+the one build where `extracts(bundle, pass)` is abstract — which is the build the single-overload
+version of this pass could not have loaded on.
 
 ### Two rig faults, both caught by failing on all three loaders at once
 
@@ -889,13 +898,22 @@ supposed to match across branches is a number that says something when it does n
 
 ## What is still not covered
 
-**The floors on this branch are declared, not measured.** `floor-probe.sh` has rungs for
-`1.21.10-multiloader` and nothing above it, so `neo_version_range`, `forge_version_range` and
-`fabric_api_range` here say what the API admits rather than what a client has been seen to do.
-The NeoForge one is inherited from `26.1-neoforge`, which was probed; the Forge one is the jar
-measurement described above, which is a stronger claim than the usual whole-line default and
-still not a run; the Fabric one is a guess of the same kind every multiloader branch above
-1.21.10 has carried.
+**The Fabric floor on this branch is true and nowhere near tight.** All three floors have now been
+probed — NeoForge 26.1.2.71, Forge 26.1.2-64.0.0 and Fabric API 0.155.0, each green on the full
+loading and visual passes — so this entry is no longer about whether they hold. It is about how
+much `>=0.155.0` shuts out. Every Fabric API type this module names, with the member it uses,
+checked against all 18 published builds of the 26.1.2 line: every one of them has the whole
+surface, down to 0.145.4, the first build of the line. The declared floor admits 4.
+
+The guess it came from is written out in `floor-probe.sh` and was wrong in an instructive way. It
+reasoned that `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` arrives with Fabric API's
+world-to-level rename, so a floor at the rename would be exact. The rename is real; it simply
+landed with 26.1 *support* rather than partway up the line.
+
+Lowering it is a separate decision from anything measured here. A member that exists can still
+behave differently, and a build below a declared floor is refused by the loader rather than by the
+API — so re-probing means clearing the shipped range first, which is a change made in order to ask
+a question.
 
 **Opening a pre-26.1 world.** The store moved, nothing migrates it, and that is recorded above as
 a thing this branch cannot fix — but it is also not *tested*. Every pass starts from a world this
