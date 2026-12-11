@@ -166,10 +166,26 @@ version and its data stops at 1.21.11, because from here there is nothing left f
 Java 25, which 26.1 requires of the game itself — a 21 toolchain will not even load.
 
 **All three loaders also ran green at their floors**, which was not true of this branch when the
-291 above were counted: NeoForge 26.1.2.71, Forge 26.1.2-64.0.0 and Fabric API 0.155.0, each
+291 above were counted: NeoForge 26.1.2.71, Forge 26.1.2-64.0.0 and Fabric API 0.145.4, each
 20/20 loading and 14/14 visual, through `floor-probe.sh all:26.1-multiloader`. Every row in the
 table above was measured at the *top* of its line, so those are the other ends — and the Forge one
 is the end where `extracts(bundle, pass)` is still abstract.
+
+**The Fabric floor came down to the whole published line to get there.** It was `>=0.155.0`, which
+was probed green and admitted 4 of the 18 builds published for 26.1.2. That number came from a
+guess made while porting this branch: `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` arrives with
+Fabric API's world-to-level rename, so a floor at the rename would be exact. The rename is real
+and the inference was wrong — it landed with 26.1 *support*, in 0.145.4, the first build of the
+line, and all 18 carry the whole surface this module names.
+
+Checking that needed the **superinterface hierarchy**, which is worth recording because the first
+version of the check was wrong in the opposite direction: `levelState()` is declared on
+`LevelTerrainRenderContext`, not on `LevelRenderContext`, so a declared-only `javap` lookup
+reported it missing on 0.155.4 — the build all 291 assertions above ran on. A check that calls a
+known-good build broken is not a conservative check, it is a broken one.
+
+So the range is `>=0.145.4`, probed green there: **18 of 18**, up from 4. The lowering had to come
+first, because a build below a declared floor is refused by the loader rather than by the API.
 
 The screenshots were looked at, not just counted. The curtain still blends through itself, which
 is the evidence that one `DepthStencilState` record is carrying what `withDepthWrite(false)` did;
@@ -897,23 +913,6 @@ assertion counts being a property of the scripts and recorded in one place - a n
 supposed to match across branches is a number that says something when it does not.
 
 ## What is still not covered
-
-**The Fabric floor on this branch is true and nowhere near tight.** All three floors have now been
-probed — NeoForge 26.1.2.71, Forge 26.1.2-64.0.0 and Fabric API 0.155.0, each green on the full
-loading and visual passes — so this entry is no longer about whether they hold. It is about how
-much `>=0.155.0` shuts out. Every Fabric API type this module names, with the member it uses,
-checked against all 18 published builds of the 26.1.2 line: every one of them has the whole
-surface, down to 0.145.4, the first build of the line. The declared floor admits 4.
-
-The guess it came from is written out in `floor-probe.sh` and was wrong in an instructive way. It
-reasoned that `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` arrives with Fabric API's
-world-to-level rename, so a floor at the rename would be exact. The rename is real; it simply
-landed with 26.1 *support* rather than partway up the line.
-
-Lowering it is a separate decision from anything measured here. A member that exists can still
-behave differently, and a build below a declared floor is refused by the loader rather than by the
-API — so re-probing means clearing the shipped range first, which is a change made in order to ask
-a question.
 
 **Opening a pre-26.1 world.** The store moved, nothing migrates it, and that is recorded above as
 a thing this branch cannot fix — but it is also not *tested*. Every pass starts from a world this
