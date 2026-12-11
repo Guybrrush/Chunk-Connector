@@ -489,6 +489,9 @@ store is `data/chunkconnector/regions.dat` under the dimension. Vanilla moved wi
 release — `chunk_tickets.dat` is `data/minecraft/chunk_tickets.dat` now — and
 `SavedDataStorage.readSavedData` has no legacy fallback path. Not a regression this branch can
 fix: a 1.21.11 world cannot be opened by 26.1 at all without vanilla's own world upgrade.
+What that upgrade does to a real save was unmeasured when this was written and is measured now,
+under "the pre-26.1 world upgrade" below. The short version: the old file survives untouched,
+so this is an orphaning rather than a loss, and a migration is still open to whoever wants it.
 `loading-pass.ps1` already knew both layouts, from the 26.x NeoForge branches; `server-pass.ps1`
 did not, which is one of the two rig faults below.
 
@@ -912,13 +915,57 @@ The tell was the count: 11 where the other two branches said 28. Which is the ar
 assertion counts being a property of the scripts and recorded in one place - a number that is
 supposed to match across branches is a number that says something when it does not.
 
+### The pre-26.1 world upgrade, which was the last thing here taken on trust
+
+The store move above was recorded as something a player would meet and nothing here had ever
+watched happen. `upgrade-assert.sh` in Version-Runner does now: it builds a six-chunk region on
+`1.21.11-multiloader` at NeoForge 21.11.42, closes the world, then opens that same save on this
+branch at 26.1.2.71 and asks what came through. Two clients, two Minecraft versions, and one
+saves folder - which is the only thing the two phases share, and the whole mechanism.
+
+**The regions do not survive.** Six chunks went in; none came out.
+
+    regions after the upgrade: none in the dimension
+    new store: dimensions\minecraft\overworld\data\chunkconnector\regions.dat, 48 bytes
+    the pre-26.1 file is STILL THERE: data\chunkconnector_regions.dat, 146 bytes
+
+48 bytes is the empty-store envelope this page has measured in three separate save trees. So 26.1
+wrote a fresh, empty store at the new path while the real one sat untouched at the old one. **The
+data is orphaned, not destroyed**, and that is the whole difference between a loss and a migration
+somebody can still write.
+
+**Vanilla says so itself**, and it is the loading pass's deliberately broad log check - any ERROR
+or WARN naming this mod - that caught it:
+
+    [FileFixUtil] Failed to delete directory '/DIM1\data', as it's not empty.
+      Content: [/DIM1\data\chunkconnector_regions.dat, /DIM1\data\neoforge_data_attachments.dat]
+
+That is the game's own file fixer moving the per-dimension folders to the new layout, finding this
+mod's files in the way, and leaving them. It names the file. A migration therefore has three
+sources to read rather than one, because the old layout put each dimension's store somewhere
+different:
+
+| dimension | pre-26.1 path |
+|---|---|
+| overworld | `<save>/data/chunkconnector_regions.dat` |
+| the nether | `<save>/DIM-1/data/chunkconnector_regions.dat` |
+| the end | `<save>/DIM1/data/chunkconnector_regions.dat` |
+
+**The upgrade is not silent, and that bears on how bad this is.** Vanilla asks twice before it
+touches anything - `BackupConfirmScreen` ("Create a backup before upgrading this world?") and then
+`ConfirmScreen` ("Upgrading World Completed - Do you want to join the world now?"). So a player is
+always offered a backup first, and the orphaned file is in that backup as well as in the save.
+Both prompts are asserted rather than clicked past, so a release that stopped asking fails here.
+
+**Pressed by label, not by coordinate**, which is why `buttons` and `press` were added to
+Dev-Harness. The three buttons move with the window size, the GUI scale and the Minecraft version,
+so a hardcoded position would have measured this machine's window instead of the upgrade - and
+would have done it silently, by pressing whatever had moved into those pixels. `press` refuses on
+zero matches and on several, so a version that rewords a button fails loudly instead of pressing
+Cancel and reporting that it worked. Worth saying how the pass learned the shape of this: the
+first run knew about neither dialog and reported a stuck client, and the second knew about one.
+
 ## What is still not covered
-
-**Opening a pre-26.1 world.** The store moved, nothing migrates it, and that is recorded above as
-a thing this branch cannot fix — but it is also not *tested*. Every pass starts from a world this
-version created. What a player with a 1.21.11 save actually sees after vanilla's own world upgrade
-runs is unmeasured, and "their regions are gone" is the expected answer rather than a verified one.
-
 
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
 packet is not a command and anything can send one. Proving that needs a second, unprivileged
