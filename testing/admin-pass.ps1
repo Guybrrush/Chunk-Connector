@@ -21,12 +21,27 @@
 # Usage:  admin-pass.ps1
 
 param(
-    [string] $RunDir = (Join-Path $PSScriptRoot '../run'),
+    # AN EMPTY DEFAULT, RESOLVED IN THE BODY, and that is not a style choice.
+    #
+    # $PSScriptRoot is an EMPTY STRING inside a param() block under `powershell -File`; it
+    # only becomes this script's directory once execution reaches the body. Measured both ways
+    # with a probe that printed it from each place. So the obvious spelling of this default -
+    # `$RunDir = (Join-Path $PSScriptRoot '../run')` - does not fall back to ../run. It throws
+    #
+    #     Join-Path : Cannot bind argument to parameter 'Path' because it is an empty string.
+    #
+    # the moment -RunDir is omitted, which is the one case the default exists for. It never
+    # fired because every caller in Version-Runner passes -RunDir; it was found when a new
+    # script gave a SECOND parameter the same shape, and that one had no caller to hide it.
+    [string] $RunDir = '',
     [string] $HarnessHost = '127.0.0.1',
     [int]    $Port = 25800
 )
 
 $ErrorActionPreference = 'Stop'
+
+# THE DEFAULT ITSELF, here in the body where $PSScriptRoot is real. See the param block.
+if (-not $RunDir) { $RunDir = (Join-Path $PSScriptRoot '../run') }
 
 $client = New-Object System.Net.Sockets.TcpClient
 $client.Connect($HarnessHost, $Port)
