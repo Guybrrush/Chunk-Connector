@@ -185,10 +185,18 @@ where the false range claimed all 35 and the mod could not load on ten of them. 
 range now admits: the abstract method that must be implemented below 58.1.20, the default the
 newer `extracts` delegates into above it.
 
-**The Fabric floor holds and is nowhere near tight.** `>=0.136.0` is green at 0.136.0 and admits
-2 of the 11 builds on this line; every Fabric API type this module names, with the member it uses,
-is present in all 11, down to 0.129.0. Lowering it means clearing the shipped range to ask the
-question, which is a separate decision.
+**And the Fabric floor came all the way down, to the whole published line.** `>=0.136.0` was green
+at 0.136.0 and admitted 2 of the 11 builds this line published — inherited from
+`1.21.10-multiloader`, where `>=0.137.0` is a real API boundary, and carried down to a line where
+that boundary does not exist. The hook the curtain draws from is `rendering.v1.WorldRenderEvents`,
+un-nested here, and it never moved within the line; every type this module names, with the member
+it uses, is present in all 11 builds.
+
+So the range was lowered to `>=0.129.0` and probed at 0.129.0, the oldest build the line ever
+published, which came back green on the full loading and visual passes. **11 of 11**, where the
+inherited number admitted 2. The lowering had to come first: a build below a declared floor is
+refused by the loader rather than by the API, so the probe could not have reached 0.129.0 at all
+while the old floor was in place.
 
 **The render seam changed shape to get here, and is better for it.** It took `LevelRenderState`,
 the type all three loaders hand over on 1.21.9 and later — but the shared body only ever reads one
