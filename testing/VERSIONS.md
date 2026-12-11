@@ -197,12 +197,44 @@ compares versions now instead of strings. Field-wise and numeric: lexically 58.0
 58.0.10, and a ten-build gap at the bottom of a Forge line is exactly what this project measures
 — see `1.21.8-multiloader`, where that gap was real.
 
-**The Fabric floor holds and is the loosest of the four branches.** `>=0.141.0` is green at
-0.141.0 and admits 8 of the 28 builds on this line. Every Fabric API type this module names, with
-the member it uses, is present from 0.137.0 up — `rendering.v1.world.WorldRenderEvents` is absent
-at 0.136.3 and present at 0.137.0, which is the same boundary `1.21.10-multiloader` found, because
-that release nested the class under `.world` on both lines at once. Twenty of the twenty-eight are
-shut out by a range nobody measured.
+### The Fabric floor is where reading the jars gave the wrong answer
+
+Every other boundary on this page was found by reading published artifacts rather than by running
+them, so the one case where that method is wrong is worth more space than the cases where it
+worked.
+
+`>=0.141.0` was green at 0.141.0 and admitted 8 of the 28 builds this line published. The jars
+said the floor could be 0.137.0: `rendering.v1.world.WorldRenderEvents` is absent at 0.136.3 and
+present at 0.137.0 — the same boundary `1.21.10-multiloader` found, because that release nested the
+class under `.world` on both lines at once — and every other type this module names is present
+from there up. So the range was lowered to `>=0.137.0` and probed.
+
+**The client never came up, and not for anything to do with the mod.** Fabric API 0.137.0 cannot
+apply its own mixins to final 1.21.11:
+
+    Mixin apply for mod fabric-registry-sync-v0 failed ... @Inject annotation on disconnectAfter
+    could not find any targets matching 'method_18096(Lnet/minecraft/class_437;Z)V'
+
+`method_18096(class_437, boolean)` is `Minecraft.disconnect(Screen, boolean)`, which this version
+does not have. Those are builds published against 1.21.11 **pre-releases**, and
+`fabric-lifecycle-events-v1` fails the same way on several of them. The surface this mod uses is
+intact on every one — which is exactly why class presence could not see it. **Presence of a class
+and a member is a necessary condition, not a sufficient one**, and this is the worked example of
+the gap: the mod's own dependencies were all there and the platform could not start.
+
+Where it actually starts was found by walking the launch alone, one build at a time. That is cheap
+in a way a full probe is not: a build whose mixins do not apply dies in about twenty seconds, where
+the loading and visual passes spend minutes to learn the same thing. The split is clean rather than
+a flap:
+
+| builds | |
+|---|---|
+| 0.135.1 .. 0.139.3 | the client never comes up; registry-sync or lifecycle-events fails to apply |
+| 0.139.4 .. 0.141.7 | comes up — 0.139.4, 0.139.5, 0.140.0, 0.140.2, 0.141.0 and 0.141.7 all checked |
+
+So the floor is `>=0.139.4`, probed green there on the full loading and visual passes. **14 of the
+28 builds**, where the inherited range admitted 8 and the jar reading would have promised six that
+cannot start at all.
 
 The screenshots were looked at, not just counted. The curtain renders correctly against real
 terrain — occluded where a dirt column stands in front of it, transparent over water, the ground
