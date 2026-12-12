@@ -1,6 +1,6 @@
 package com.chunkconnector.item;
 
-import java.util.function.Consumer;
+import java.util.List;
 
 import javax.annotation.Nullable;
 
@@ -13,7 +13,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
@@ -53,15 +52,15 @@ public class ChunkLinkerItem extends Item {
     // added a TooltipDisplay parameter saying which parts of the tooltip the stack wants shown -
     // the data component behind hiding enchantments or attribute modifiers on a specific stack.
     //
-    // These lines are the item's own instructions, not the display of a component, so there is
-    // nothing in TooltipDisplay that applies to them and it is deliberately ignored. The method
-    // is marked @Deprecated in Item itself without a replacement for this case; that is vanilla
-    // steering callers towards components, which these are not.
+    // A LIST, NOT A CONSUMER, AND NO TooltipDisplay, which is the whole of the difference on this
+    // line. 1.21.5 replaced the out-parameter list with a Consumer and added a TooltipDisplay the
+    // branches above deliberately ignore - these lines are the item's own instructions rather than
+    // the display of a component, so there was never anything in it that applied.
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay tooltipDisplay,
-                                Consumer<Component> tooltipAdder, TooltipFlag tooltipFlag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context,
+                                List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
         for (String key : TOOLTIP) {
-            tooltipAdder.accept(Component.translatable(key).withStyle(ChatFormatting.GRAY));
+            tooltipComponents.add(Component.translatable(key).withStyle(ChatFormatting.GRAY));
         }
     }
 

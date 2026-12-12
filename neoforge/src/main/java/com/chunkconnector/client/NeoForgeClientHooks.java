@@ -12,9 +12,12 @@ import com.chunkconnector.ModInfo;
 /**
  * Every client-side NeoForge event this mod listens to, and nothing else.
  *
- * <p>THE MOD-BUS LISTENERS ARE NOT HERE, they are in NeoForgeClientModBus, because at 21.5.74 the
- * annotation picks one bus for a whole class and a class holding both kinds is refused outright.
- * That note is worth reading before moving anything back in.
+ * <p>THERE ARE NO MOD-BUS LISTENERS TO SEPARATE ON THIS LINE, so everything is here and the class
+ * is single-bus by accident rather than by care. The branches from 1.21.5 up register a render
+ * pipeline on the mod bus and have to keep it in a class of its own, because the annotation picks
+ * one bus for the whole class there; Minecraft has no pipelines to register before 1.21.5, so
+ * NeoForgeClientModBus does not exist here. Anything mod-bus added later needs its own class
+ * again - see that file on 1.21.5-multiloader for what goes wrong otherwise.
  *
  * <p>All three things drawn - the region curtain, the chunk map and the crosshair readout - live in
  * common/ now, because MC 1.21.9 settled on {@code LevelRenderState} for level rendering and

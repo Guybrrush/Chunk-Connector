@@ -13,10 +13,13 @@ import javax.annotation.Nullable;
 
 import com.mojang.serialization.Codec;
 
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraft.world.level.saveddata.SavedDataType;
 
 import com.chunkconnector.platform.Services;
 
@@ -50,18 +53,15 @@ public class RegionStore extends SavedData {
             .xmap(RegionStore::fromList, RegionStore::toList)
             .codec();
 
-    // NOT a static initialiser. The datafix type comes from the loader module (see
-    // Services.SAVED_DATA_FIX_TYPE), and a static field would capture it before the module has
-    // had a chance to bind. Built on first use instead, which is inside a server tick.
-    private static SavedDataType<RegionStore> type;
-
-    private static SavedDataType<RegionStore> type() {
-        if (type == null) {
-            type = new SavedDataType<>("chunkconnector_regions", RegionStore::new, CODEC,
-                    Services.SAVED_DATA_FIX_TYPE.get());
-        }
-        return type;
-    }
+    // THE NAME IS AN ARGUMENT ON THIS LINE, not a field of a type object. 1.21.5 introduced
+    // SavedDataType, which bundles the name, the constructor, the codec and the datafix type
+    // together; here all four are handed over separately and the name is simply a string passed
+    // to computeIfAbsent. It is the file name under <world>/data either way, so it is unchanged.
+    //
+    // Services.SAVED_DATA_FIX_TYPE OUTLIVES THE API THAT PROMPTED IT. The datafix type moved from
+    // SavedDataType to SavedData.Factory's third component, and it is still the one part of this
+    // that the two loaders disagree about - so the seam carries it here exactly as it did above.
+    private static final String DATA_NAME = "chunkconnector_regions";
 
     private static RegionStore fromList(List<ChunkRegion> loaded) {
         RegionStore store = new RegionStore();
@@ -84,7 +84,52 @@ public class RegionStore extends SavedData {
     }
 
     public static RegionStore get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(type());
+        return level.getDataStorage().computeIfAbsent(
+                new SavedData.Factory<>(RegionStore::new, RegionStore::load,
+                        Services.SAVED_DATA_FIX_TYPE.get()),
+                DATA_NAME);
+    }
+
+    // THREE ARGUMENTS, NOT TWO, AND NEOFORGE WILL NOT TELL YOU. NeoForge adds a two-arg
+    // SavedData.Factory, so the short form compiles there and fails on Fabric, which sees
+    // vanilla's record and its three components - caught by compiling both modules rather than
+    // one. Same trap as the null dataFixType that FabricRegistration documents, in the older
+    // API's spelling.
+    //
+    // THE CODEC SURVIVES THE DESCENT, which is why these two methods are this short.
+    //
+    // Before 1.21.5 SavedData asked for save(CompoundTag, Provider) and a load of the same shape,
+    // and the obvious port is to write both by hand against ListTag, the way the single-loader
+    // 1.21.3 branch does. That would put two serialisation routes in one repo and define the
+    // on-disk format twice, which is how the two drift apart. So the codec stays and these methods
+    // only bridge it to the older signature.
+    //
+    // The format is therefore byte-identical to the branches above, and that is load-bearing
+    // rather than tidy: a player moving from the single-loader 1.21.3 jar to this one is on the
+    // SAME Minecraft version reading the SAME chunkconnector_regions.dat, so a format change here
+    // would lose their regions with nothing in the log to explain it. Decoding still goes through
+    // fromList, so the derived chunk index is built by addRegion rather than by hand - see the
+    // note on CODEC above, which is the reason that matters.
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        Tag encoded = CODEC.encodeStart(NbtOps.INSTANCE, this).getOrThrow();
+        if (encoded instanceof CompoundTag written) {
+            for (String key : written.getAllKeys()) {
+                Tag value = written.get(key);
+                if (value != null) {
+                    tag.put(key, value);
+                }
+            }
+        }
+        return tag;
+    }
+
+    public static RegionStore load(CompoundTag tag, HolderLookup.Provider registries) {
+        RegionStore store = CODEC.parse(NbtOps.INSTANCE, tag).result().orElseGet(RegionStore::new);
+        // fromList already does this on the decode path. A failed parse returns a store that has
+        // never been touched, and marking THAT dirty would rewrite the file from nothing.
+        store.setDirty(false);
+        return store;
     }
 
     // A read-only VIEW, not a copy. RegionActivator walks this once per level per tick, so the

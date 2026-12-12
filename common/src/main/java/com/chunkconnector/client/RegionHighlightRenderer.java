@@ -1,14 +1,14 @@
 package com.chunkconnector.client;
 
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.SectionPos;
@@ -164,29 +164,37 @@ public final class RegionHighlightRenderer {
     // builds, which is the closest thing vanilla has to this and a useful thing to compare
     // against. It is rebuilt here rather than borrowed because a vanilla debug pipeline is free to
     // change for vanilla's reasons, and this surface is the mod's only visual output.
-    // Public because registering it is the loader module's job. NeoForge hands it to
-    // RegisterRenderPipelinesEvent. Forge and Fabric have no such event and do not need one:
-    // GlDevice.getPipeline compiles a pipeline on first draw, and precompiling is only a
-    // startup warm-up over the vanilla set.
-    public static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
-            .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-            .withLocation(ResourceLocation.fromNamespaceAndPath(
-                    ModInfo.MODID, "pipeline/region_surface"))
-            .withCull(false)
-            .withDepthWrite(false)
-            .build();
-
+    // NO PIPELINE ON THIS LINE, AND THEREFORE NOTHING FOR A LOADER TO REGISTER. Minecraft has no
+    // com.mojang.blaze3d.pipeline.RenderPipeline before 1.21.5: the shader pair, the blend
+    // function, the depth test, culling, the write masks, the vertex format and the draw mode are
+    // all still SHARDS on the render type, which is why every one of them is spelled out below
+    // where the branches above let a pipeline snippet supply most of them.
+    //
+    // The state is the same state. Depth-tested, so terrain hides it. Depth WRITE off, which is
+    // what lets the far side of a region blend through the near side. No culling, because a
+    // boundary is looked at from both sides. Those three sentences were true before the pipeline
+    // existed and are true after it; only where they are written down has moved, twice.
+    //
+    // DEPTH WRITE IS COLOR_WRITE RATHER THAN A withDepthWrite(false) CALL, and that is the one
+    // place the translation is not literal: the write mask shard names what IS written, so
+    // colour-only is how depth-write-off is said here.
     private static final RenderType REGION_SURFACE = RenderType.create(
             ModInfo.MODID + "_region_surface",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS,
             1536,
             false,
             true,
-            REGION_SURFACE_PIPELINE,
             RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     // Biased toward the camera, the way vanilla's own coplanar overlays are. The
                     // boundary is a pixel thick and runs alongside block faces, so at distance it
                     // would otherwise be within a depth buffer step of them.
                     .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .setCullState(RenderStateShard.NO_CULL)
                     .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
                     .createCompositeState(false));
 

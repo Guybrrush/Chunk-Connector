@@ -63,12 +63,10 @@ public class Registration {
     //
     //   FLAG_CAN_EXPIRE_IF_UNLOADED only has meaning for a type with a timeout, and NO_TIMEOUT
     //   means this one is removed explicitly or not at all.
-    private static final DeferredRegister<TicketType> TICKET_TYPES =
-            DeferredRegister.create(Registries.TICKET_TYPE, ModInfo.MODID);
-
-    public static final DeferredHolder<TicketType, TicketType> REGION_TICKET =
-            TICKET_TYPES.register("region", () -> new TicketType(
-                    TicketType.NO_TIMEOUT, false, TicketType.TicketUse.LOADING_AND_SIMULATION));
+    // NO TICKET TYPE REGISTERED HERE. Registries.TICKET_TYPE does not exist before 1.21.5 and a
+    // ticket type is not a registry object: RegionActivator creates it with TicketType.create and
+    // explains why. Everything above about expiry flags and TicketUse belongs to the newer shape
+    // and has no counterpart on this line.
 
     // Four times the usual arm's length while the Connector is held.
     //
@@ -118,11 +116,9 @@ public class Registration {
 
     public static void register(IEventBus modEventBus) {
         ITEMS.register(modEventBus);
-        TICKET_TYPES.register(modEventBus);
         modEventBus.addListener(Registration::addCreative);
         // DeferredHolder is already a Supplier, so the shared code gets the holder itself rather
         // than a resolved value - it must not be resolved until the registry is frozen.
-        Services.REGION_TICKET.bind(REGION_TICKET);
         // Deliberately null: NeoForge patches vanilla to accept it, and that is what the
         // three-argument SavedDataType constructors this branch used to call were passing.
         Services.SAVED_DATA_FIX_TYPE.bind(() -> null);

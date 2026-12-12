@@ -49,21 +49,13 @@ public final class FabricRegistration {
     private static final ResourceKey<Item> CHUNK_LINKER_KEY = ResourceKey.create(Registries.ITEM,
             ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker"));
 
-    private static final ResourceKey<TicketType> REGION_TICKET_KEY =
-            ResourceKey.create(Registries.TICKET_TYPE,
-                    ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "region"));
 
     public static final ChunkLinkerItem CHUNK_LINKER = new ChunkLinkerItem(
             new Item.Properties().stacksTo(1).attributes(REACH).setId(CHUNK_LINKER_KEY));
 
-    public static final TicketType REGION_TICKET = new TicketType(
-            TicketType.NO_TIMEOUT, false, TicketType.TicketUse.LOADING_AND_SIMULATION);
 
     public static void register() {
         Registry.register(BuiltInRegistries.ITEM, CHUNK_LINKER_KEY, CHUNK_LINKER);
-        Registry.register(BuiltInRegistries.TICKET_TYPE, REGION_TICKET_KEY, REGION_TICKET);
-
-        Services.REGION_TICKET.bind(() -> REGION_TICKET);
 
         // NOT null, unlike the NeoForge module. NeoForge patches SavedDataType to accept a null
         // dataFixType; vanilla's copy, which is what Fabric sees, does not. Passing null compiles

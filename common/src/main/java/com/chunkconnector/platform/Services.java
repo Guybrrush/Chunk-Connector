@@ -58,7 +58,9 @@ public final class Services {
         }
     }
 
-    public static final Bound<TicketType> REGION_TICKET = new Bound<>("Services.REGION_TICKET");
+    // NO REGION_TICKET SEAM ON THIS BRANCH. Before 1.21.5 TicketType.create is plain vanilla, so
+    // there is nothing loader-specific to bind - see the note in RegionActivator, which now
+    // declares the type itself.
 
     // The datafix type for the region store, which is a loader difference and not a choice.
     //

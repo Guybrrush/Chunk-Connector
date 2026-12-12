@@ -4,31 +4,33 @@ accessWidener v2 named
 # method, vanilla keeps it protected, and common/ was written against NeoForge.
 accessible method net/minecraft/server/level/ChunkMap getVisibleChunkIfPresent (J)Lnet/minecraft/server/level/ChunkHolder;
 
-# RenderPipelines.DEBUG_FILLED_SNIPPET is private in VANILLA, on this line and on every line above
-# it - checked with javap against 1.21.5 and 1.21.8 both. common/ reads it because the NeoForge
-# module can: NeoForge publishes it, so nothing there ever had to ask.
+# EVERYTHING BELOW IS THE RENDER STATE, and the list is DIFFERENT from the one on 1.21.5-multiloader
+# rather than a subset of it. Both branches read the same amount of vanilla internals; which ones
+# are private moved when the pipeline arrived.
 #
-# WITHOUT THIS LINE THE FABRIC JAR DEPENDS ON SOMEBODY ELSE'S ACCESS WIDENER. Fabric API ships
-# transitive wideners in fabric-transitive-access-wideners-v1, and whether they happen to cover
-# this field varies by release - so the mod compiled, loaded, and then died the moment it built
-# the pipeline:
+# Here the CompositeStateBuilder setters are all public - setShaderState, setTransparencyState,
+# setDepthTestState, setCullState, setWriteMaskState, setLayeringState, setOutputState and
+# createCompositeState - so none of them is listed. On 1.21.5 three of those same setters are
+# protected and ARE listed. Checked with javap against both, which is the only way to know.
 #
-#     IllegalAccessError: class com.chunkconnector.client.RegionHighlightRenderer tried to access
-#     private field net.minecraft.client.renderer.RenderPipelines.DEBUG_FILLED_SNIPPET
+# What is private here instead:
 #
-# Found on Fabric API 0.118.1 at 1.21.5, where it is not covered. The branches above are not
-# safer, only luckier: the same read is made there against a pinned API that does cover it. A mod
-# should widen what it reads rather than hope its dependencies did.
-accessible field net/minecraft/client/renderer/RenderPipelines DEBUG_FILLED_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
-
-# THE REST OF THE SAME DEBT, found by walking RegionHighlightRenderer's render-state setup against
-# javap rather than by waiting for the next client to die. Every member below is private or
-# protected in vanilla at 1.21.5, and common/ reads them all because NeoForge publishes them.
+#   - RenderType.create's seven-argument form. The four-argument one is public, but it cannot say
+#     affectsCrumbling=false/sortOnUpload=true, and sorting on upload is what makes a translucent
+#     surface drawn from both sides come out right.
+#   - the seven shards themselves, all protected.
 #
-# Only CompositeState.builder() is public, which is why it is absent here.
-accessible method net/minecraft/client/renderer/RenderType create (Ljava/lang/String;IZZLcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/client/renderer/RenderType$CompositeState;)Lnet/minecraft/client/renderer/RenderType$CompositeRenderType;
-accessible method net/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder setLayeringState (Lnet/minecraft/client/renderer/RenderStateShard$LayeringStateShard;)Lnet/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder;
-accessible method net/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder setOutputState (Lnet/minecraft/client/renderer/RenderStateShard$OutputStateShard;)Lnet/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder;
-accessible method net/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder createCompositeState (Z)Lnet/minecraft/client/renderer/RenderType$CompositeState;
+# WITHOUT THESE LINES THE JAR COMPILES AND DIES AT FIRST DRAW, and it compiles for a reason worth
+# knowing: fabric-transitive-access-wideners-v1 covers much of this at the Fabric API version this
+# branch builds against, so javac is satisfied and the IllegalAccessError waits until something
+# draws on whatever API the player actually has. That is how the 1.21.5 branch lost four probe runs
+# - read the note beside its own render-state block, which is the same lesson from the other side
+# of the pipeline change.
+accessible method net/minecraft/client/renderer/RenderType create (Ljava/lang/String;Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;IZZLnet/minecraft/client/renderer/RenderType$CompositeState;)Lnet/minecraft/client/renderer/RenderType$CompositeRenderType;
+accessible field net/minecraft/client/renderer/RenderStateShard POSITION_COLOR_SHADER Lnet/minecraft/client/renderer/RenderStateShard$ShaderStateShard;
+accessible field net/minecraft/client/renderer/RenderStateShard TRANSLUCENT_TRANSPARENCY Lnet/minecraft/client/renderer/RenderStateShard$TransparencyStateShard;
+accessible field net/minecraft/client/renderer/RenderStateShard LEQUAL_DEPTH_TEST Lnet/minecraft/client/renderer/RenderStateShard$DepthTestStateShard;
+accessible field net/minecraft/client/renderer/RenderStateShard COLOR_WRITE Lnet/minecraft/client/renderer/RenderStateShard$WriteMaskStateShard;
+accessible field net/minecraft/client/renderer/RenderStateShard NO_CULL Lnet/minecraft/client/renderer/RenderStateShard$CullStateShard;
 accessible field net/minecraft/client/renderer/RenderStateShard VIEW_OFFSET_Z_LAYERING Lnet/minecraft/client/renderer/RenderStateShard$LayeringStateShard;
 accessible field net/minecraft/client/renderer/RenderStateShard ITEM_ENTITY_TARGET Lnet/minecraft/client/renderer/RenderStateShard$OutputStateShard;

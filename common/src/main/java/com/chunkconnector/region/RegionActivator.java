@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.resources.ResourceKey;
+import java.util.Comparator;
+
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -306,14 +308,25 @@ public class RegionActivator {
     // throwaway Ticket with the same type and radius and removes whatever matches it. So the
     // radius passed here has to be the one the ticket was added with, which is why the state
     // machine records WARMING and ACTIVE separately rather than inferring the radius.
+    // NO REGISTRY, NO LOADER SEAM, because before 1.21.5 a TicketType is not a registry object.
+    // It is created with a name and a comparator and compared by identity, so both loader modules
+    // had nothing to register and Services.REGION_TICKET had nothing to carry - the seam is gone
+    // from this branch rather than bound twice to the same vanilla call.
+    //
+    // THE COMPARATOR IS PART OF THE OLD CONTRACT. A ticket carries a VALUE here, and the type
+    // needs to be able to order two values to deduplicate them; from 1.21.5 the value went away
+    // and with it the comparator. Ordering by the packed long is the same total order vanilla
+    // uses for its own chunk-valued types.
+    private static final TicketType<ChunkPos> TICKET =
+            TicketType.create(ModInfo.MODID + ":region", Comparator.comparingLong(ChunkPos::toLong));
+
     private void applyTickets(ServerLevel level, ChunkRegion region, int radius, boolean add) {
         ServerChunkCache source = level.getChunkSource();
-        TicketType ticket = Services.REGION_TICKET.get();
         for (ChunkPos pos : region.chunks()) {
             if (add) {
-                source.addTicketWithRadius(ticket, pos, radius);
+                source.addRegionTicket(TICKET, pos, radius, pos);
             } else {
-                source.removeTicketWithRadius(ticket, pos, radius);
+                source.removeRegionTicket(TICKET, pos, radius, pos);
             }
         }
     }
