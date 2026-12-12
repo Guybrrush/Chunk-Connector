@@ -1084,6 +1084,88 @@ became public there. Five of 1.21.10's seven entries would name members that do 
 One debt is left on the branches above: `1.21.5-neoforge` declares `[21.5.79,)` with nothing
 measured behind it.
 
+
+## What 26.2 needed, and the constant whose meaning inverted
+
+Two loaders here, not three. See `settings.gradle` for why Forge is absent; the short version is
+that its hook outlived the API it drew with.
+
+**The depth buffer reversed, and the compiler cannot see it.** `DepthStencilState.DEFAULT` went
+from `(LESS_THAN_OR_EQUAL, true)` at 26.1 to `(GREATER_THAN_OR_EQUAL, true)`, and every vanilla
+pipeline flipped with it — `DEBUG_FILLED_SNIPPET`, which this mod's pipeline is built from, now
+reads `(GREATER_THAN_OR_EQUAL, false)`. Minecraft moved to a reversed-Z depth buffer: near is
+1.0, far is 0.0, so "closer" is the GREATER comparison now.
+
+Nothing about the enum's name, type or arity changed. The old line compiled unchanged and meant
+the opposite of what it said — the curtain drawn only where terrain is in FRONT of it, hidden
+everywhere it should show. No error, no warning, no log line, and every assertion in
+`loading-pass.ps1` still green.
+
+This page has collected six kinds of break so far: a missing symbol, a changed descriptor, a
+renamed type, a reworked API, a data file the loader silently dropped, and a listener the bus
+refused. This is a seventh and the worst-behaved of them: **a constant whose spelling stayed put
+while its meaning inverted.** Only `visual-pass.ps1` stands between it and a shipped jar that
+draws nothing a player would recognise.
+
+**`MultiBufferSource` is deleted from the game.** Not moved, not renamed. `RenderBuffers`
+survives as three terrain-section accessors and `Minecraft.renderBuffers()` is gone with it.
+Immediate mode — take a buffer, write quads, `endBatch` — is not an API any more. Geometry is
+submitted into a collector during a collect phase, bucketed, and drawn from the frame graph.
+
+So `renderLevel` does not draw. It is `buildSubmit`, returning a vanilla
+`CustomFeatureRenderer.Submit` — pose snapshot, render type, callback — or null when there is
+nothing to draw. Every type in that node is vanilla, so the whole node belongs in `common/`; what
+is not loader-neutral is the collector and the choice of bucket, and each module now makes that
+one call and nothing else. That is a NARROWER seam than the method it replaces, which had to be
+handed a `PoseStack` and trusted to find a buffer.
+
+**The obvious call is the wrong one on both loaders.** NeoForge's `submitCustomGeometry` and
+Fabric's `TRANSLUCENT_CUSTOM_GEOMETRY` route by render type into a bucket drawn BEFORE translucent
+terrain. Terrain writes depth. The curtain would be laid down and then painted over by every pane
+of glass and every block of water in front of it — the exact failure the render-stage choice has
+existed to avoid since 1.21.8. Both modules name the bucket explicitly instead:
+`submitSpecial(RenderPhaseKeys.AFTER_TERRAIN, node)` on NeoForge,
+`submitCustom(SubmitRenderPhases.AFTER_TERRAIN, node)` on Fabric. Same position in the pipeline,
+for the fourth Minecraft line running, reached now by a third mechanism.
+
+**The access widener needed nothing, which is not what the rewrite suggested.** `RenderType.create`
+is still package-private with the same `(String, RenderSetup)` descriptor and still the only
+overload; the snippet field is still private; `getVisibleChunkIfPresent` is still protected. And
+the submit path adds nothing — `PoseStack.Pose.copy()`, `.pose()`,
+`SubmitNodeCollector.CustomGeometryRenderer.render` and the `Submit` constructor are all public
+already. A large rewrite of HOW geometry reaches the screen turned out to be orthogonal to WHICH
+members a mod is allowed to name.
+
+### The floors, and a first-draw failure from a new direction
+
+| Loader | Floor | Line position | Measured |
+|---|---|---|---|
+| NeoForge | `26.2.0.57` | oldest of the line | loading + visual green |
+| Fabric API | `0.153.0+26.2` | 24th of 36 | loading + visual green; `0.152.2` probed broken |
+| Forge | — | — | no module; see `settings.gradle` |
+
+NeoForge's floor is free, as it was at 26.1. Fabric's is not, and the reason is a class that did
+not exist yet: `SubmitRenderPhases`, which names the bucket above. `LevelRenderEvents
+.COLLECT_SUBMITS` exists far below 0.153.0 and fires normally, so the older builds get as far as
+calling this mod and then die inside it.
+
+**And they die at FIRST DRAW.** 0.152.2 compiles this module without complaint, loads it, reaches
+the title screen, joins a world, and throws `NoClassDefFoundError: SubmitRenderPhases` the first
+time the level renders. That is the failure shape the access-widener section warns about, arriving
+from a direction it does not cover: the member was fine, the CLASS was missing. A build-and-load
+check calls 0.152.2 green.
+
+Found by unpacking the nested `fabric-rendering-v1` jar out of each API bundle — six downloads
+rather than an eighteen-build walk — then certified from both sides by probe. 13 of the 36 builds
+on the line are admitted, and the newest is among them, so no player is shut out.
+
+**Two rig faults of mine, both in the wrapper rather than the instrument.** The bisection helper's
+pattern matched two rungs, so each step silently overwrote the NeoForge candidate with a Fabric
+API version; and the helper filtered the probe's output to `FLOOR-*` lines, so when `floor-probe.sh`
+correctly refused to measure a dirty working tree, the refusal arrived as silence. Both failed
+toward "nothing was measured" while looking like a clean result — the same shape as the span-probe
+guard and the `client.sh` poll loop before it. The instrument was right all three times.
+
 ## What is still not covered
 
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
