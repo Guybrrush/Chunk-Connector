@@ -1166,6 +1166,21 @@ correctly refused to measure a dirty working tree, the refusal arrived as silenc
 toward "nothing was measured" while looking like a clean result — the same shape as the span-probe
 guard and the `client.sh` poll loop before it. The instrument was right all three times.
 
+
+### Run results at 26.2
+
+Every pass, both loaders, at the versions the branch declares. 97 assertions per loader, 194 in
+all, no failures.
+
+| Loader | Version | Loading | Visual | Admin | Neighbour | Server | Two-player |
+|---|---|---|---|---|---|---|---|
+| NeoForge | 26.2.0.95 | 20/20 | 14/14 | 15/15 | 10/10 | 28/28 | 10/10 |
+| Fabric | 0.161.1+26.2 | 20/20 | 14/14 | 15/15 | 10/10 | 28/28 | 10/10 |
+
+The floors above were measured on `loading` and `visual` only, which is what `floor-probe.sh`
+runs. These rows are the deeper set at the declared versions, so the rung meets the same standard
+as the branches below it rather than resting on the floor probe alone.
+
 ## What is still not covered
 
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
