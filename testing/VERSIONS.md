@@ -1002,11 +1002,46 @@ every pass that gives itself the Connector passes. Only the loading pass's insis
 log NOTHING caught it, the same breadth that caught vanilla's `FileFixUtil` during the 26.1 world
 upgrade.
 
-**WHAT THESE THREE BRANCHES DO NOT ESTABLISH.** Two of them span two Minecraft versions and only
-one version of each span is measured. NeoForge gets the other end free, because 21.0.143 is a 1.21
-build and provisioning it genuinely runs Minecraft 1.21. Fabric API is published per Minecraft
-version and has no equivalent, so **1.21.4 and 1.21 are declared on Fabric and untested**. Those
-ranges are inherited from the single-loader branches, not earned here.
+**AND THE MINECRAFT RANGES ARE MEASURED TOO, which took a fifth script.** Two of these branches
+span two Minecraft versions, and `floor-probe.sh` launches only the one the branch compiles
+against - so each span had an end that the loader would hand the jar to on the strength of the
+jar's own metadata and nothing else. `../Version-Runner/span-probe.sh` launches the other end.
+Each rung names the Minecraft version it expects and the launch log is read back to confirm it,
+because a span run that quietly provisioned the compile target would look identical to a pass.
+
+| Branch | End measured | On | Result |
+|---|---|---|---|
+| `1.21.1-multiloader` | 1.21.1, NeoForge | 21.1.1, oldest of 263 | green |
+| `1.21.1-multiloader` | 1.21, Fabric | 0.102.0+1.21 | green |
+| `1.21.3-multiloader` | 1.21.4, NeoForge | 21.4.121, oldest of 39 | green |
+| `1.21.3-multiloader` | 1.21.4, Fabric | 0.119.4+1.21.4 | green after a fix |
+
+TWO OF THOSE RUNGS ARE NOT THE ONES THE PROBLEM LOOKED LIKE. The NeoForge end of
+`1.21.1-multiloader` is 1.21.1 - its own compile target - because its floor rung 21.0.143 is a
+1.21 build, so NeoForge had run the bottom of that range and never the top. The first version of
+the span script refused that rung on the grounds that the compile target must already be covered,
+which was a guess dressed as a check; it now says what it cannot know and runs.
+
+**THE ONE BREAK WAS pack.mcmeta, AND IT WAS A REAL ONE.** Every branch declared `pack_format` 64
+with `supported_formats` `[64, 88]` - 1.21.8's resource format, and a window reaching up to 26.x.
+The descent carried that file down unchanged, which left all three new branches BELOW the range
+their own metadata claimed to support. Resource formats are 34 at 1.21 and 1.21.1, 42 at 1.21.3,
+46 at 1.21.4, 55 at 1.21.5 and 64 at 1.21.8, read from each version's `version.json` rather than
+recalled. `1.21.3-multiloader` now declares `[42, 46]`, a genuine span, because a single value
+would be wrong at one end of its range whichever end it named. The branches from 1.21.8 up sit
+inside the old window, so nothing shipping was affected.
+
+What it actually cost is narrower than the message suggests - `Removed resource pack
+chunkconnector from options because it is no longer compatible`, with the pack present in the
+ResourceManager on the next line of the log, because Fabric registers a mod's pack as built-in
+regardless. The assets were never missing; what 1.21.4 dropped was the stale `options.txt` entry
+naming them. The loading pass caught it because it asserts this mod logs NOTHING, which is the
+third time today that assertion earned its keep.
+
+AND IT SHOWED UP ON EXACTLY ONE OF THE TEN RUNS THAT TOUCH THESE BRANCHES. 1.21.1, 1.21.3 and
+1.21.5 were all equally outside the window and all equally green, on both loaders - NeoForge does
+not check the format, and Fabric only complains when `options.txt` happens to name the pack. It
+took the one Minecraft version nothing had ever launched to say so.
 
 Two debts on the branches above were found during this and left recorded rather than quietly
 fixed: the Fabric modules on 1.21.8, 1.21.10 and 1.21.11 read the same seven render members
