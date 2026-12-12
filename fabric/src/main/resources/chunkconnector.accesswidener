@@ -3,3 +3,23 @@ accessWidener v2 named
 # See the Forge module's accesstransformer.cfg for why this is needed: NeoForge publishes this
 # method, vanilla keeps it protected, and common/ was written against NeoForge.
 accessible method net/minecraft/server/level/ChunkMap getVisibleChunkIfPresent (J)Lnet/minecraft/server/level/ChunkHolder;
+
+# THE RENDER STATE BELOW USED TO WORK WITHOUT BEING DECLARED HERE AT ALL. common/ builds the
+# region curtain's RenderType out of vanilla members that are not public, and this module got at
+# them through Fabric API's fabric-transitive-access-wideners-v1, which widens a broad set of
+# render internals for every mod that depends on it. Nothing was broken: the jar compiled, loaded
+# and drew. But it left this module's access to vanilla resting on a list maintained by somebody
+# else, where a build that stopped widening one of these would fail at FIRST DRAW rather than at
+# build or load, and the floor could never drop below whichever build carried the widest list.
+#
+# TWO ENTRIES, WHERE 1.21.8 AND 1.21.10 NEED SIX, and the difference is not that this version
+# needs less of the same thing. 1.21.11 finished moving the old RenderStateShard apart: the
+# leftovers became named types in renderer.rendertype, and in doing so LayeringTransform
+# .VIEW_OFFSET_Z_LAYERING, OutputTarget.ITEM_ENTITY_TARGET, RenderSetup.builder and all five
+# RenderSetupBuilder methods this mod calls became PUBLIC. Four of the six entries the branches
+# below need are not merely unnecessary here, they would name members that no longer exist.
+#
+# What is left non-public is create, which is package-private rather than private, and the
+# snippet field. Both checked with javap against this version's own named Minecraft jar.
+accessible field net/minecraft/client/renderer/RenderPipelines DEBUG_FILLED_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+accessible method net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;
