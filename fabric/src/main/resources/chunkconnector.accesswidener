@@ -1,10 +1,25 @@
 accessWidener v2 official
 
-# `official` RATHER THAN `named`, AND ONLY FROM 26.1. The non-remapping Loom refuses a `named`
-# widener outright - "Expected official namespace for access widener entry, found: named" - at
-# configuration time. With the game unobfuscated the two namespaces hold the same names, so the
-# entry below is unchanged; only the declared namespace moved.
-
 # See the Forge module's accesstransformer.cfg for why this is needed: NeoForge publishes this
 # method, vanilla keeps it protected, and common/ was written against NeoForge.
 accessible method net/minecraft/server/level/ChunkMap getVisibleChunkIfPresent (J)Lnet/minecraft/server/level/ChunkHolder;
+
+# THE RENDER STATE BELOW USED TO WORK WITHOUT BEING DECLARED HERE AT ALL. common/ builds the
+# region curtain's RenderType out of two vanilla members that are not public, and this module got
+# at them through Fabric API's fabric-transitive-access-wideners-v1, which widens a broad set of
+# render internals for every mod depending on it. Nothing was broken: the jar compiled, loaded and
+# drew. But it left this module's access to vanilla resting on a list somebody else maintains for
+# their own reasons, where a build that stopped widening either of these would fail at FIRST DRAW
+# rather than at build or at load.
+#
+# Two entries, the same pair as 1.21.11-multiloader and for the same reason: LayeringTransform
+# .VIEW_OFFSET_Z_LAYERING and OutputTarget.ITEM_ENTITY_TARGET are PUBLIC from 1.21.11 onward, as
+# are RenderSetup.builder and every RenderSetupBuilder method this mod calls. What is left is
+# create, package-private rather than private, and the snippet field.
+#
+# NAMESPACE official, NOT named, and that is this branch's whole character: Mojang ships this
+# version unobfuscated, so these are the real names and there is no remap behind them. Checked
+# with javap against minecraft-merged.jar directly, where every branch below needed Loom's
+# named jar to read the same thing.
+accessible field net/minecraft/client/renderer/RenderPipelines DEBUG_FILLED_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+accessible method net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;
