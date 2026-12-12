@@ -41,10 +41,14 @@ jobs:
       # THE HOST LIST HAS TO MATCH THE BRANCH, and this one did not. The comment and the
       # pattern were inherited from a single-loader branch and named only the NeoForge-side
       # hosts, so a timeout from maven.minecraftforge.net, maven.fabricmc.net or Maven
-      # Central - all of which this branch declares, in settings.gradle and in the forge
-      # and fabric modules - was not recognised as transient. It would have been reported
+      # Central - all of which this branch declares, in settings.gradle and in the fabric
+      # module - was not recognised as transient. It would have been reported
       # as "failed for a non-transient reason" and failed the run on the first attempt,
       # which is the opposite of what this step exists to do.
+      #
+      # maven.minecraftforge.net stays in the pattern even though this branch builds no forge
+      # module. settings.gradle still declares that repository for plugin resolution, so Gradle
+      # can still reach the host and still time out against it.
       - name: Build
         shell: bash
         run: |
@@ -71,12 +75,17 @@ jobs:
       # this branch from the first push. Locally it was worse than that: a stale jar from before
       # the multiloader conversion was still sitting there, so the step would have found one and
       # uploaded the wrong artifact without a word.
+      #
+      # NO FORGE PATH ON THIS BRANCH, because there is no forge module on it. The path was listed
+      # here for a while after the module went and nothing ever complained:
+      # `if-no-files-found: error` fires only when NO path matches, so an unmatched glob sitting
+      # beside matching ones is dropped in silence. The run log reads "there will be 2 files
+      # uploaded" and gives no hint that a third was asked for.
       - name: Upload jars
         uses: actions/upload-artifact@v7
         with:
           name: chunkconnector
           path: |
             neoforge/build/libs/*.jar
-            forge/build/libs/*.jar
             fabric/build/libs/*.jar
           if-no-files-found: error
