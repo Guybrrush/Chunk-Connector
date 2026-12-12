@@ -1181,6 +1181,143 @@ The floors above were measured on `loading` and `visual` only, which is what `fl
 runs. These rows are the deeper set at the declared versions, so the rung meets the same standard
 as the branches below it rather than resting on the floor probe alone.
 
+
+## What 26.3 needed, and two of my predictions it refuted
+
+Two loaders, as at 26.2. Forge was re-checked at 66 rather than carried over — zero `*Submit*`
+classes, 127 client event classes, `PassDefinition` still handing a pass no collector and no
+consumer. It did change shape (`extracts` is three-argument now and both methods are abstract, so
+the deprecated form whose removal 26.2 scheduled is in fact gone), but none of that gives a mod
+anywhere to put geometry. See `settings.gradle`.
+
+**The GPU state left blaze3d.** `DepthStencilState`, `RenderPipeline` and `CompareOp` moved to
+`com.mojang.renderpearl.api.pipeline.*`, Mojang's new render module. Same names, same shapes,
+three import lines — the cheapest kind of break on this page.
+
+**`OutputTarget` is deleted, and translucency is OIT now.** `ITEM_ENTITY_TARGET` used to say "draw
+into the item-entity framebuffer", which was how a translucent thing got composited after terrain
+without fighting it for depth. 26.3 moves translucency to order-independent transparency, where a
+translucent render type is drawn three times — once per stage (depth bounds, transmittance,
+accumulate), each with its own pipeline. The question changed from "which buffer" to "which three
+pipelines", and the answer goes in `setOitPipelines`.
+
+### The OIT set, where this branch departs from `26.3-neoforge`
+
+That branch builds its own `OitPipelineSet` through `OitPipelineSet.builder(Identifier, ..)`, and
+its own comment is clear that the `Identifier` overload is **NeoForge's addition** — vanilla has
+only `builder(String, ..)`, which resolves the name into the `minecraft:` namespace. A multiloader
+`common/` can call neither: NeoForge's overload does not exist on Fabric, and the vanilla one would
+put three mod pipelines in vanilla's namespace.
+
+It turned out not to be worth solving. Vanilla builds `OIT_DEBUG_FILLED_BOX` as
+`OitPipelineSet.builder("debug_filled_box", RenderPipeline.builder(OIT_DEBUG_FILLED_SNIPPET))
+.build()` and registers it itself — read out of `RenderPipelines`' static initialiser with
+`javap -c`, not assumed — and the neoforge branch's custom set is that same construction with no
+modifiers and a different location string. Identical GPU state. So reusing vanilla's set needs no
+NeoForge-only overload, no registration on either loader (vanilla already did it), and no access
+widener, because `OIT_DEBUG_FILLED_BOX` is public where `OIT_DEBUG_FILLED_SNIPPET` is private. What
+is given up is having the mod's own name on three debug labels.
+
+### The widener descriptor went stale and nothing complained
+
+`DEBUG_FILLED_SNIPPET` is a `renderpearl` `Snippet` at 26.3 where it was a `blaze3d` one. The
+widener came up from 26.2 still naming the old type, and the Fabric module **compiled clean** while
+reading that private field: Loom matched the entry on owner and name and did not hold the
+descriptor against it.
+
+So a stale descriptor here is neither a build error nor a load error. That is the whole reason every
+branch re-reads these members out of its own jar with `javap` rather than trusting that a green
+build means the widener still describes the game.
+
+### `ModConfig.Type.SERVER` is gone — the first rung broken by NeoForge, not Minecraft
+
+The enum went `{COMMON, CLIENT, SERVER, STARTUP}` to `{LOCAL, CLIENT, SYNCED, STARTUP}`: the axis is
+"is it synchronised" rather than "which side owns it". `SERVER` is `SYNCED` — same ordinal, same
+two-path loading, and NeoForge's own javadoc still calls `Type.SYNCED` "server configs".
+
+It has a user-visible edge. `Type.extension()` is `name().toLowerCase()` and the file is
+`<modid>-<extension>.toml`, so the config is `chunkconnector-synced.toml` here and was
+`chunkconnector-server.toml` below. The loader has no migration for that, so an existing file is
+not read and a fresh one is written with defaults. **A server operator upgrading across this
+boundary has to rename the file by hand**, and that belongs in a release note.
+
+### pack.mcmeta, where my correction was worse than the staleness
+
+26.3's resource format is 97 and its data format 121. The file carried `pack_format` 64 with
+`supported_formats` `[64, 88]` up from 1.21.8.
+
+The old range was stale but **not harmful**: measured across every branch that carried it, 1.21.8
+is 64, 1.21.10 is 69, 1.21.11 is 75, 26.1.2 is 84 and 26.2 is 88 — exactly the declared ceiling, so
+it was sound for five branches and got one more version out of its guess than whoever wrote it knew.
+At 26.3 the full pass set still ran green with it in place, and `chunkconnector` sat in the
+ResourceManager with no "no longer compatible" line, because both loaders register a mod's pack as
+built-in whatever its format claims.
+
+Then setting `pack_format` to 97 crossed a deprecation threshold that 64 had been sitting below, and
+the game said so outright: *"Pack key supported_formats is deprecated starting from pack format 65.
+Remove supported_formats from your pack.mcmeta."* Five warnings a launch, and because the loading
+pass asserts this mod logs nothing, **the NeoForge floor probe went from green to red on a change
+meant to be a correction.** The instrument caught my edit, not the game's.
+
+The shape was then taken from vanilla rather than guessed: 26.3's own datapacks declare only
+`min_format` and `max_format`, no `pack_format` and no `supported_formats`. The window here is 97 to
+121 because this jar is BOTH packs at once — Minecraft reads one `pack.mcmeta` for the resource role
+and the data role, validating against a different current format each time, which is why the
+warnings quoted two different thresholds (65 and 82).
+
+### The floors, and two markers that predicted nothing
+
+| Loader | Floor | Line position | Measured |
+|---|---|---|---|
+| NeoForge | `26.3.0.76` | oldest of 41 | loading + visual green |
+| Fabric API | `0.160.3+26.3` | 30th of 45 | loading + visual green; `0.160.2` broken |
+| Forge | — | — | no module |
+
+Fabric's floor is set by **Fabric API failing against release 26.3**, not by anything in this mod.
+`0.153.1` dies applying `fabric-entity-events-v1`'s `PlayerMixin`, whose `@Inject` on
+`startSleepInBed` declares `(BlockPos, CallbackInfoReturnable)` where 26.3 wants
+`(AbstractBedBlock, BlockState, BedRule, BlockPos, CallbackInfoReturnable)`. `0.160.2`, one build
+below the floor, gets further and dies on *"Mixin transformation of
+net.minecraft.client.renderer.extract.LevelExtractor failed"* inside `Minecraft.<init>`. Both are
+builds made against a 26.3 snapshot that is not the release.
+
+**I predicted this floor twice and was wrong twice.** First at `0.162.0`, where Fabric's rendering
+mixins move from `blaze3d` to `renderpearl` — but `0.161.0` and `0.160.3` probe green with the
+blaze3d-targeted mixins still in them, because those fail as WARNINGS and nothing this mod uses
+depends on them. Then on a marker reading the bed-rule signature out of each build's
+`fabric-entity-events-v1` jar, which came back identical on a build that works and one that does
+not. That second marker was validated against the two already-measured points before being
+trusted, which is the only reason it cost nothing. **Class presence predicts nothing here; the walk
+took six probes.**
+
+### The rig fault the walk uncovered, which is worth more than the floor
+
+`which-client.ps1` exited with **no output at all** when nothing was listening on the harness port.
+`client.sh` read that empty string as the owning host, compared it against the loader it wanted,
+found them unequal, and reported `port 25800 is held by the <blank> host, not fabric` — a
+cross-loader mixup that had not happened. The blank in the message was the only clue, and it hid a
+real verdict three runs in a row.
+
+`which-client.ps1` now prints `host=none`, and `client.sh` has a separate `owner_unknown` status:
+reaching that check means the harness ANSWERED, so a client was up, and if the OS then reports
+nobody listening then the client answered and went away between the two questions. The probe calls
+that INCONCLUSIVE and says nothing was measured, which leaves the floor unclaimed rather than
+wrongly explained.
+
+This is the **third** time this rig has failed in that same direction, after the span-probe guard
+that skipped a rung it could not reason about and the `client.sh` poll loop. The pattern is always
+an unknown turned into an assertion.
+
+### Run results at 26.3
+
+Every pass, both loaders, at the versions the branch declares. 97 assertions per loader, 194 in all,
+no failures.
+
+| Loader | Version | Loading | Visual | Admin | Neighbour | Server | Two-player |
+|---|---|---|---|---|---|---|---|
+| NeoForge | 26.3.0.119 | 20/20 | 14/14 | 15/15 | 10/10 | 28/28 | 10/10 |
+| Fabric | 0.169.0+26.3 | 20/20 | 14/14 | 15/15 | 10/10 | 28/28 | 10/10 |
+
 ## What is still not covered
 
 **Permission.** Every `AdminService` entry point re-checks that the caller may act, because a
