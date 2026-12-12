@@ -3,3 +3,20 @@ accessWidener v2 named
 # See the Forge module's accesstransformer.cfg for why this is needed: NeoForge publishes this
 # method, vanilla keeps it protected, and common/ was written against NeoForge.
 accessible method net/minecraft/server/level/ChunkMap getVisibleChunkIfPresent (J)Lnet/minecraft/server/level/ChunkHolder;
+
+# RenderPipelines.DEBUG_FILLED_SNIPPET is private in VANILLA, on this line and on every line above
+# it - checked with javap against 1.21.5 and 1.21.8 both. common/ reads it because the NeoForge
+# module can: NeoForge publishes it, so nothing there ever had to ask.
+#
+# WITHOUT THIS LINE THE FABRIC JAR DEPENDS ON SOMEBODY ELSE'S ACCESS WIDENER. Fabric API ships
+# transitive wideners in fabric-transitive-access-wideners-v1, and whether they happen to cover
+# this field varies by release - so the mod compiled, loaded, and then died the moment it built
+# the pipeline:
+#
+#     IllegalAccessError: class com.chunkconnector.client.RegionHighlightRenderer tried to access
+#     private field net.minecraft.client.renderer.RenderPipelines.DEBUG_FILLED_SNIPPET
+#
+# Found on Fabric API 0.118.1 at 1.21.5, where it is not covered. The branches above are not
+# safer, only luckier: the same read is made there against a pinned API that does cover it. A mod
+# should widen what it reads rather than hope its dependencies did.
+accessible field net/minecraft/client/renderer/RenderPipelines DEBUG_FILLED_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
