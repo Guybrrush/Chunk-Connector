@@ -3,3 +3,30 @@ accessWidener v2 named
 # See the Forge module's accesstransformer.cfg for why this is needed: NeoForge publishes this
 # method, vanilla keeps it protected, and common/ was written against NeoForge.
 accessible method net/minecraft/server/level/ChunkMap getVisibleChunkIfPresent (J)Lnet/minecraft/server/level/ChunkHolder;
+
+# THE RENDER STATE BELOW USED TO WORK WITHOUT BEING DECLARED HERE AT ALL, which is the reason
+# these lines exist. common/ builds the region curtain's RenderType out of vanilla members that
+# are private or protected, and this module got at them through Fabric API's
+# fabric-transitive-access-wideners-v1, which widens a broad set of render internals for every
+# mod that depends on it. Nothing was broken: the jar compiled, loaded and drew.
+#
+# But it meant the module's access to vanilla depended on a list maintained by somebody else for
+# their own reasons. An API build that stopped widening one of these would have produced an
+# IllegalAccessError at FIRST DRAW - not at load, not at build - and the floor could never be
+# lowered past whichever build happened to carry the widest list. Declaring them makes the
+# dependency this module's own.
+#
+# Every entry was checked against the access modifier in this version's own named Minecraft jar
+# with javap, not inferred from the version above or below. That matters more than it sounds:
+# the list for 1.21.11 is two lines, not six, because that version made most of them public.
+accessible field net/minecraft/client/renderer/RenderPipelines DEBUG_FILLED_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+accessible method net/minecraft/client/renderer/RenderType create (Ljava/lang/String;IZZLcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/client/renderer/RenderType$CompositeState;)Lnet/minecraft/client/renderer/RenderType$CompositeRenderType;
+accessible method net/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder setLayeringState (Lnet/minecraft/client/renderer/RenderStateShard$LayeringStateShard;)Lnet/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder;
+accessible method net/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder setOutputState (Lnet/minecraft/client/renderer/RenderStateShard$OutputStateShard;)Lnet/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder;
+accessible method net/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder createCompositeState (Z)Lnet/minecraft/client/renderer/RenderType$CompositeState;
+accessible field net/minecraft/client/renderer/RenderStateShard VIEW_OFFSET_Z_LAYERING Lnet/minecraft/client/renderer/RenderStateShard$LayeringStateShard;
+accessible field net/minecraft/client/renderer/RenderStateShard ITEM_ENTITY_TARGET Lnet/minecraft/client/renderer/RenderStateShard$OutputStateShard;
+
+# CompositeState.builder() is NOT here because it is public on this version. Only the three
+# setters on the builder it returns are protected, which reads oddly until you notice the builder
+# is meant to be used from inside RenderType's own subclasses.
