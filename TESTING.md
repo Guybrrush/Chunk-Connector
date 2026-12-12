@@ -90,3 +90,28 @@ bare within seconds of walking off during the control. If it stays green while u
 were never leaving simulation range and neither run tested anything.
 
 If the far end is green and the counts still differ, that's a real defect and worth chasing.
+
+## The scripted passes, and what is not in this repository
+
+`testing/` holds a script for each area the procedure above covers by hand, and `VERSIONS.md`,
+which records what every Minecraft version needed and what was measured on it.
+
+Those scripts are driven by two instruments that sit beside this repository and are not
+distributed with it:
+
+- **Dev-Harness** drives a running game over a local socket, sending commands and capturing
+  frames. It opens that socket from each loader's client entrypoint only, deliberately, so a
+  dedicated server running it gains no listening port. The mod itself opens no port at all, on
+  either side.
+- **Version-Runner** launches a given Minecraft and loader version and puts the passes through
+  it, which is how the version floors in `VERSIONS.md` were measured rather than guessed.
+
+Relative paths under `../Dev-Harness/` and `../Version-Runner/` in `testing/` refer to those
+working copies. They are instruments for developing this mod rather than parts of it, so a
+clone of this repository gets the pass scripts but not the things that run them.
+
+The procedure above needs none of it, and it is the one that shows the mod does what it claims.
+
+`/ckc inspect` is the text form of the chunk map, and it exists because a colour cannot be
+asserted on or diffed between two runs. It is open to anyone and reveals nothing the overlay
+does not already draw, so it ships rather than being gated.
