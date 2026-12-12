@@ -38,6 +38,17 @@ plugins {
 
 rootProject.name = 'chunk-connector'
 
+// NO FORGE MODULE ON THIS BRANCH, and it is not an omission anyone should 'fix' by adding one
+// back. Forge has no hook for drawing in the level before 58.0.10: its client event package at
+// 55.1.18 is 131 classes and none of them is one, there is no frame graph, and no class in the
+// whole jar names StageEvent, FramePass or LevelRender. RenderLevelStageEvent was always
+// NeoForge's. The count is zero in Forge 58.0.0 as well, which is where the [58.0.10,) floor on
+// the branches above comes from.
+//
+// Everything else on Forge would have worked - AddGuiOverlayLayersEvent is there, so the HUD,
+// commands, item, config and networking all have hooks. Only the region curtain has none, and
+// that is the feature, so a Forge jar for this range would be a region mod whose regions are
+// invisible. Mixing in to LevelRenderer could reach it; this project has never used a mixin
+// anywhere and is not starting here for one range.
 include 'neoforge'
-include 'forge'
 include 'fabric'
