@@ -9,7 +9,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.OutputTarget;
@@ -191,7 +191,19 @@ public final class RegionHighlightRenderer {
             .withLocation(Identifier.fromNamespaceAndPath(
                     ModInfo.MODID, "pipeline/region_surface"))
             .withCull(false)
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
+    //
+    // 26.2 REVERSED THE DEPTH BUFFER AND THE COMPILER CANNOT SEE IT. DepthStencilState.DEFAULT
+    // went from (LESS_THAN_OR_EQUAL, true) to (GREATER_THAN_OR_EQUAL, true), and every vanilla
+    // pipeline flipped with it - DEBUG_FILLED_SNIPPET now reads (GREATER_THAN_OR_EQUAL, false).
+    // Minecraft moved to a reversed-Z buffer: near is 1.0, far is 0.0, so "closer" is the GREATER
+    // comparison now. Nothing about the enum's name, type or arity changed.
+    //
+    // So the old line compiled unchanged here and meant the opposite of what it said: the curtain
+    // would be drawn only where terrain is in FRONT of it and hidden everywhere it should show.
+    // No error, no warning, no log line - a mod whose only visual output is inside-out. A CONSTANT
+    // WHOSE MEANING INVERTED while its spelling stayed put, which is a new shape of break on this
+    // climb and the only one so far that the visual pass is the sole thing standing between.
+            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build();
 
     // 1.21.11 FINISHED WHAT 1.21.5 STARTED. At 1.21.5 the GPU state left `RenderStateShard` for
@@ -203,10 +215,16 @@ public final class RegionHighlightRenderer {
     //
     // Every value below is the same one as on the branch before this. `affectsCrumbling` was
     // `false` and is now simply not asked for; `sortOnUpload` was `true` and is now a call.
-    private static final RenderType REGION_SURFACE = RenderType.create(
+    // PUBLIC FROM 26.2, because the submit node names the RenderType and the node is built here
+    // but handed to a collector each loader module reaches differently. See buildSubmit below.
+    public static final RenderType REGION_SURFACE = RenderType.create(
             ModInfo.MODID + "_region_surface",
             RenderSetup.builder(REGION_SURFACE_PIPELINE)
-                    .bufferSize(1536)
+                    // 26.2 REMOVED bufferSize OUTRIGHT - from RenderSetup, not just its builder,
+                    // so there is nothing to set and no accessor to read it back. It was a hint
+                    // for how much room to reserve in the immediate-mode buffer a RenderType drew
+                    // into, and with immediate-mode drawing gone there is no such buffer to size.
+                    // Deleted rather than replaced; nothing takes its place.
                     .sortOnUpload()
                     // Biased toward the camera, the way vanilla's own coplanar overlays are. The
                     // boundary is a pixel thick and runs alongside block faces, so at distance it
@@ -232,16 +250,39 @@ public final class RegionHighlightRenderer {
     // camera offset: a fresh identity matrix would be equivalent ONLY if the stack NeoForge passes
     // is at identity, which is an assumption about NeoForge internals. Taking it as given keeps the
     // NeoForge path byte-for-byte what it was when it was verified.
-    public static void renderLevel(LevelRenderState renderState, PoseStack poseStack) {
+    // 26.2 TOOK AWAY THE WAY MODS DRAW, AND THIS METHOD STOPPED DRAWING BECAUSE OF IT.
+    //
+    // MultiBufferSource is deleted from the game - not moved, not renamed. RenderBuffers survives
+    // as three accessors for terrain sections, and Minecraft.renderBuffers() is gone too.
+    // Immediate mode - take a buffer, write quads, endBatch - is not an API any more.
+    //
+    // What replaced it is deferred SUBMISSION: everything that is not terrain is submitted into a
+    // SubmitNodeCollector during a collect phase, bucketed by kind, and the frame is drawn bucket
+    // by bucket from the frame graph. So this method no longer draws; it BUILDS A NODE and hands
+    // it back, and the geometry below runs later in the same frame from a callback the renderer
+    // invokes with a VertexConsumer it owns.
+    //
+    // WHY THE NODE IS BUILT HERE AND SUBMITTED THERE. CustomFeatureRenderer.Submit is vanilla, and
+    // so is every type in it, so the whole node is loader-neutral and belongs in common. What is
+    // NOT neutral is the collector and the choice of bucket: NeoForge reaches them through
+    // SubmitCustomGeometryEvent and RenderPhaseKeys, Fabric through LevelRenderEvents
+    // .COLLECT_SUBMITS and SubmitRenderPhases. Each module does that one call and nothing else,
+    // which is a narrower seam than the renderLevel this replaces - that one had to be handed a
+    // PoseStack and trusted to find a buffer.
+    //
+    // Returns null rather than submitting nothing, so a module can skip its collector call
+    // entirely instead of posting an empty node.
+    public static CustomFeatureRenderer.Submit buildSubmit(LevelRenderState renderState,
+                                                           PoseStack poseStack) {
         if (ClientRegionCache.regions().isEmpty()) {
-            return;
+            return null;
         }
 
         Minecraft minecraft = Minecraft.getInstance();
         Player player = minecraft.player;
         ClientLevel level = minecraft.level;
         if (player == null || level == null || !holdingLinker(player)) {
-            return;
+            return null;
         }
 
         Vec3 camera = renderState.cameraRenderState.pos;
@@ -251,12 +292,30 @@ public final class RegionHighlightRenderer {
         double reach = minecraft.options.getEffectiveRenderDistance() * 16.0;
         double reachSqr = reach * reach;
 
+        // THE POSE IS SNAPSHOTTED, NOT SHARED. The node stores poseStack.last().copy(), so the
+        // translate has to happen before the node is built and the stack can be popped straight
+        // after; the pose handed to the callback is that copy. Submit space is camera-relative
+        // exactly as the stage event's was - vanilla submits entities off a fresh identity stack
+        // and translates each by its position minus the camera - so translate(-camera) is
+        // unchanged from every version before this.
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
-        Matrix4f pose = poseStack.last().pose();
+        CustomFeatureRenderer.Submit node = new CustomFeatureRenderer.Submit(
+                poseStack.last().copy(),
+                REGION_SURFACE,
+                (pose, consumer) -> emit(pose.pose(), consumer, level, camera, reachSqr));
+        poseStack.popPose();
+        return node;
+    }
 
-        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
-        VertexConsumer consumer = buffers.getBuffer(REGION_SURFACE);
+    // The geometry, run from the collector later in the same frame rather than inline.
+    //
+    // Every read in here - the region cache, the heightmaps, the clock - used to happen inside the
+    // draw call instead. Both are the render thread and both are the same frame, so nothing it
+    // reads has changed underneath it; the only difference is that the reads now happen a few
+    // phases later than the submit that scheduled them.
+    private static void emit(Matrix4f pose, VertexConsumer consumer, ClientLevel level,
+                             Vec3 camera, double reachSqr) {
 
         // Renamed at 1.21.3, and NOT a straight rename: `getMaxBuildHeight()` was exclusive - one
         // past the highest buildable block - while `getMaxY()` is the highest block itself. The
@@ -312,8 +371,6 @@ public final class RegionHighlightRenderer {
             }
         }
 
-        buffers.endBatch(REGION_SURFACE);
-        poseStack.popPose();
     }
 
     // Does the chunk across this border belong to a DIFFERENT region? Only then is there another

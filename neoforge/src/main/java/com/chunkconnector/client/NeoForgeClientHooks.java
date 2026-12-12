@@ -6,7 +6,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import net.neoforged.neoforge.client.submit.RenderPhaseKeys;
+
+import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
 
 import com.chunkconnector.ModInfo;
 
@@ -52,9 +55,35 @@ public final class NeoForgeClientHooks {
     // here it is AfterTranslucentParticles, whose own javadoc says it fires after translucent
     // particle features. Same position in the pipeline, same guarantee, different name.
 
+    //
+    // ------------------------------------------------------------------------------------------
+    //
+    // 26.2 IS NOT A STAGE AT ALL ANY MORE, AND THE STAGE EVENT IS STILL THERE. That is the
+    // confusing part: RenderLevelStageEvent.AfterTranslucentParticles exists at 26.2, fires in the
+    // same place, and would still accept this listener. What is gone is anything to draw WITH -
+    // MultiBufferSource is deleted from the game, so a stage listener has nowhere to put geometry.
+    // See RegionHighlightRenderer for what replaced it.
+    //
+    // AND THE OBVIOUS CALL IS THE WRONG ONE. submitCustomGeometry(poseStack, renderType, cb) is the
+    // documented entry point and it routes BY RENDER TYPE: a blended type lands in the
+    // translucentCustomGeometry bucket, which is drawn inside executeTranslucent() - BEFORE
+    // translucent terrain. Translucent terrain writes depth. The curtain would be laid down first
+    // and then painted over by every pane of glass and every block of water in front of it, which
+    // is the exact failure the stage choice above existed to avoid.
+    //
+    // submitSpecial(RenderPhaseKey, SubmitNode) is NeoForge's escape hatch for naming the bucket
+    // directly, and AFTER_TERRAIN is the one wanted. In 26.2's level pass the order is: solid
+    // features, translucent features, outlines, TRANSLUCENT TERRAIN, AfterTranslucentBlocks, then
+    // executeTranslucentAfterTerrain(), then AfterTranslucentParticles, then weather. So
+    // AFTER_TERRAIN sits between the last two stage events this listener ever used - the same
+    // position in the pipeline, for the fourth version running, reached by a third mechanism.
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent.AfterTranslucentParticles event) {
-        RegionHighlightRenderer.renderLevel(event.getLevelRenderState(), event.getPoseStack());
+    public static void onSubmitGeometry(SubmitCustomGeometryEvent event) {
+        CustomFeatureRenderer.Submit node =
+                RegionHighlightRenderer.buildSubmit(event.getLevelRenderState(), event.getPoseStack());
+        if (node != null) {
+            event.getSubmitNodeCollector().submitSpecial(RenderPhaseKeys.AFTER_TERRAIN, node);
+        }
     }
 
     // Both HUD elements come off the same event, in the order they were previously registered in:

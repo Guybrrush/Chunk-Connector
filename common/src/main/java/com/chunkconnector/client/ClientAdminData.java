@@ -14,17 +14,17 @@ public final class ClientAdminData {
     public static void accept(AdminDataPayload payload) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!payload.open()) {
-            if (minecraft.screen instanceof AdminPanelScreen) {
-                minecraft.setScreen(null);
+            if (minecraft.gui.screen() instanceof AdminPanelScreen) {
+                minecraft.gui.setScreen(null);
             }
             return;
         }
         // Updated in place when already open, so a refresh does not throw away the drilled-in owner
         // or the scroll position.
-        if (minecraft.screen instanceof AdminPanelScreen screen) {
+        if (minecraft.gui.screen() instanceof AdminPanelScreen screen) {
             screen.setData(payload.regions());
         } else {
-            minecraft.setScreen(new AdminPanelScreen(payload.regions()));
+            minecraft.gui.setScreen(new AdminPanelScreen(payload.regions()));
         }
     }
 

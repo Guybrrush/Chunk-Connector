@@ -3,10 +3,12 @@ package com.chunkconnector.client;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.SubmitRenderPhases;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
 import net.minecraft.resources.Identifier;
 
 import com.chunkconnector.ModInfo;
@@ -58,8 +60,24 @@ public final class FabricClientHooks {
             Identifier.fromNamespaceAndPath(ModInfo.MODID, "region_overlay");
 
     public static void register() {
-        LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN.register(context ->
-                RegionHighlightRenderer.renderLevel(context.levelState(), context.poseStack()));
+        // 26.2 MOVED THIS FROM A RENDER EVENT TO A COLLECT EVENT, and BEFORE_TRANSLUCENT_TERRAIN
+        // is still there - it just has nothing to draw with now that MultiBufferSource is gone
+        // from the game. Geometry is submitted during COLLECT_SUBMITS and drawn later from the
+        // frame graph; see RegionHighlightRenderer for the shape of it.
+        //
+        // AFTER_TERRAIN RATHER THAN TRANSLUCENT_CUSTOM_GEOMETRY, which is the same trap NeoForge's
+        // submitCustomGeometry sets: the translucent-custom bucket is drawn before translucent
+        // terrain, and terrain writes depth, so the curtain would be painted over by every pane of
+        // glass in front of it. Fabric names the phase explicitly and happens to spell it exactly
+        // as NeoForge's RenderPhaseKeys does, so both modules ask for the same bucket by the same
+        // name through different APIs.
+        LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
+            CustomFeatureRenderer.Submit node =
+                    RegionHighlightRenderer.buildSubmit(context.levelState(), context.poseStack());
+            if (node != null) {
+                context.submitNodeCollector().submitCustom(SubmitRenderPhases.AFTER_TERRAIN, node);
+            }
+        });
 
         // Both HUD elements come off one layer, in the order the other two loaders draw them in:
         // the chunk map sits in a corner and the readout under the crosshair, so they never overlap
