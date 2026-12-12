@@ -19,23 +19,33 @@ import com.chunkconnector.admin.AdminService;
 //
 // Handlers are injected as Consumers rather than imported. This class loads on a dedicated server
 // too, so it must not name a client class; ChunkConnectorClient does the joining.
-// THE BUS IS NO LONGER NAMED, because by 1.21.8 it cannot be.
+// THE BUS IS NAMED HERE, AND A FLOOR PROBE IS WHY.
 //
 // RegisterPayloadHandlersEvent is an IModBusEvent, and on NeoForge 21.0 the annotation's default
 // was the game bus, which refused it outright with "IModBusEvent events are not allowed on the
 // common NeoForge bus" and stopped the mod loading. So earlier branches pass
-// `bus = EventBusSubscriber.Bus.MOD` and the 1.21.1 branch still must.
+// `bus = EventBusSubscriber.Bus.MOD`, and so does this one.
 //
-// From 21.1 the argument was deprecated for removal: AutomaticEventSubscriber picks the bus per
-// METHOD by testing each event for IModBusEvent, so saying it was already redundant. By 21.5 the
+// From 21.1 the argument was deprecated for removal: AutomaticEventSubscriber was said to pick
+// the bus per METHOD by testing each event for IModBusEvent, making it redundant. By 21.5 the
 // real annotation had only `value` and `modid`, with `bus` surviving as a compatibility shim. At
-// 21.8 the shim is gone and the argument is a compile error.
+// 21.8 the shim is gone and the argument is a compile error - which is why the branches above
+// cannot name it and do not need to.
 //
-// This is therefore the rung the previous comment here predicted, and the divergence from the
-// 1.21.1 branch that it was worried about is now unavoidable rather than a choice. Deleting the
-// argument on THIS branch is safe for the same reason it was unsafe there: nothing this branch
-// supports routes it by the old rule.
-@EventBusSubscriber(modid = ModInfo.MODID)
+// THAT DEPRECATION NOTE DESCRIBES THE ANNOTATION'S SHAPE, NOT ITS BEHAVIOUR, and the difference
+// is a crash. Omitting the argument compiles perfectly well against 21.5.101 - this branch did,
+// and jarred - and then NeoForge 21.5.74 refuses the mod at CONSTRUCT with the exact 21.0 error:
+//
+//     Failed to register class Lcom/chunkconnector/network/Payloads; with EventBusSubscriber
+//     ... IModBusEvent events are not allowed on the common NeoForge bus! Use a mod bus instead.
+//
+// So per-method selection is not in force across the whole 1.21.5 line, wherever it did arrive.
+// Naming the bus is correct on every build of this line and costs nothing, where leaving it out
+// is a runtime failure on an unknown part of it. Read off a probe of 21.5.74, not from the
+// deprecation note - this is the compile-clean-and-dead-on-arrival case the floor probe exists
+// to catch, and the plainest example in this repo of why class presence is necessary and not
+// sufficient.
+@EventBusSubscriber(modid = ModInfo.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class Payloads {
 
     public static Consumer<RegionSyncPayload> onRegionSync = payload -> {
