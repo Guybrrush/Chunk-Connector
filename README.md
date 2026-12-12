@@ -52,6 +52,7 @@ can link a shared build and everyone else just builds.
 | --- | --- | --- |
 | `/ckc map on [radius]` | anyone | chunk map in the corner, showing what is loaded and what is running |
 | `/ckc map off` | anyone | hide it |
+| `/ckc inspect [radius]` | anyone | the same reading as text in chat, plus a line per region |
 | `/ckc admin_panel` | operators | every region on the server, grouped by who linked it |
 | `/ckc access <mode>` | operators | who may link and unlink |
 | `/ckc regions enable\|disable` | operators | hold regions loaded, or stop without losing any |
@@ -69,6 +70,13 @@ region's own colour. The dot is what it is doing.
 A healthy region reads as a patch of one colour with a green dot in every chunk, ringed in yellow.
 
 `radius` goes up to 32, for a 65x65 grid, since a region is easily longer than the default map.
+
+`/ckc inspect` prints the same reading as text, for when a result has to be pasted, logged or
+compared between two runs. Both read the same measurement, so the printed grid and the drawn one
+cannot disagree. `.` is an unloaded chunk, `L` loaded with nothing running, `B` partly running and
+`E` fully running, which is the order of the dots above. Its radius defaults to 4 and stops at 8,
+because every row goes to chat as its own line. A summary line follows for each region in the
+dimension, including regions well outside the grid.
 
 ## Settings
 
