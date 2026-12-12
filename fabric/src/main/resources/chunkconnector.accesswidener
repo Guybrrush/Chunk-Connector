@@ -32,5 +32,18 @@ accessible method net/minecraft/server/level/ChunkMap getVisibleChunkIfPresent (
 # PoseStack.Pose.copy() and .pose(), SubmitNodeCollector.CustomGeometryRenderer.render, and the
 # CustomFeatureRenderer.Submit constructor. A large rewrite of HOW geometry reaches the screen
 # turned out to be orthogonal to WHICH members a mod is allowed to name.
-accessible field net/minecraft/client/renderer/RenderPipelines DEBUG_FILLED_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+#
+# 26.3 CHANGED THE SNIPPET DESCRIPTOR, AND THE BUILD DID NOT CARE. The GPU state types left
+# blaze3d for Mojang's new renderpearl module, so DEBUG_FILLED_SNIPPET is now a
+# com/mojang/renderpearl/api/pipeline/RenderPipeline$Snippet where it was a
+# com/mojang/blaze3d/pipeline/RenderPipeline$Snippet. The descriptor above was updated to match.
+#
+# WORTH KNOWING WHY THAT IS NOT CAUGHT FOR YOU: this file was carried up from 26.2 with the old
+# blaze3d descriptor still in it and the Fabric module COMPILED CLEAN, reading the private field
+# at line 189 of RegionHighlightRenderer without complaint. Loom matched the entry on owner and
+# name and did not hold the descriptor against it. So a stale descriptor here is not a build
+# error and is not a load error either - which is the whole reason every branch re-reads these
+# members out of its own jar with javap instead of trusting that a green build means the widener
+# still describes the game.
+accessible field net/minecraft/client/renderer/RenderPipelines DEBUG_FILLED_SNIPPET Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Snippet;
 accessible method net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;

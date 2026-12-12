@@ -42,6 +42,6 @@ public class ChunkConnector {
         NeoForgeConfig.bind();
         // SERVER config: every value here changes world behaviour rather than presentation, so it
         // belongs to whoever is running the world and is not something a client can disagree about.
-        modContainer.registerConfig(ModConfig.Type.SERVER, NeoForgeConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SYNCED, NeoForgeConfig.SPEC);
     }
 }

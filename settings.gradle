@@ -42,13 +42,13 @@ rootProject.name = 'chunk-connector'
 // also lack one. There the hook did not exist yet. Here the hook exists and the API it fed on was
 // deleted underneath it.
 //
-// Forge 65 still has AddFramePassEvent, and FramePassManager.PassDefinition still hands a pass
+// Forge 66 still has AddFramePassEvent, and FramePassManager.PassDefinition still hands a pass
 // extracts(..) and executes(LevelRenderState) - the same three methods the 26.1 module overrode.
 // What is gone is anything to draw WITH: 26.2 deleted MultiBufferSource from the game, so
 // immediate-mode drawing is not an API any more, and geometry has to be SUBMITTED into a
 // collector during a collect phase instead.
 //
-// Forge publishes nothing for that. There is no *Submit* class anywhere in forge-26.2-65.1.7, no
+// Forge publishes nothing for that. There is no *Submit* class anywhere in forge-26.3-66.1.11, no
 // RenderPhaseKeys equivalent, and PassDefinition is handed no collector and no consumer. All 132
 // client event classes were read: AddFramePassEvent is the only level hook and it is now a hook
 // with nothing on the end of it.
@@ -62,7 +62,14 @@ rootProject.name = 'chunk-connector'
 // matching the collect phase by hand and on internals Forge does not expose, so it would break at
 // first draw; and building a GPU buffer with blaze3d directly inside the pass, which is a second
 // rendering approach to maintain beside the one common/ uses for the other two loaders. If Forge
-// 65 gains a submit API, this becomes an include and a hooks file again - common/ already builds
+// RE-CHECKED AT FORGE 66 RATHER THAN CARRIED OVER, because Forge could have added one. It has
+// not: zero *Submit* classes, 127 client event classes with AddFramePassEvent still the only
+// level hook, and PassDefinition handing over no collector and no consumer. It did change shape -
+// extracts is now (LevelTargetBundle, FramePass, LevelRenderState) and both methods are abstract,
+// so the deprecated two-argument form whose removal 26.2 scheduled is in fact gone - but nothing
+// about that gives a mod anywhere to put geometry.
+//
+// If Forge gains a submit API, this becomes an include and a hooks file again - common/ already builds
 // the whole vanilla CustomFeatureRenderer.Submit node, so a Forge module would need one call.
 include 'neoforge'
 include 'fabric'

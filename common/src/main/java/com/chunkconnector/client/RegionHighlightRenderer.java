@@ -1,9 +1,9 @@
 package com.chunkconnector.client;
 
 
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.CompareOp;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
@@ -12,7 +12,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
-import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -230,7 +229,42 @@ public final class RegionHighlightRenderer {
                     // boundary is a pixel thick and runs alongside block faces, so at distance it
                     // would otherwise be within a depth buffer step of them.
                     .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-                    .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
+                    //
+                    // 26.3 DELETED OutputTarget AND setOutputTarget WITH IT, and what replaces
+                    // them is not another target but a different way of drawing translucency.
+                    //
+                    // ITEM_ENTITY_TARGET used to say "draw into the item-entity framebuffer",
+                    // which was how a translucent thing got composited after terrain without
+                    // fighting it for depth. 26.3 moved translucency to OIT - order-independent
+                    // transparency - where a translucent render type is drawn three times, once
+                    // per OIT stage (depth bounds, transmittance, accumulate), each with its own
+                    // pipeline. So the question changed from "which buffer" to "which three
+                    // pipelines", and the answer goes in setOitPipelines.
+                    //
+                    // VANILLA'S OWN SET, NOT A MOD-BUILT ONE, and that is a departure from the
+                    // 26.3-neoforge branch worth stating. That branch builds its own OitPipelineSet
+                    // through OitPipelineSet.builder(Identifier, ..), an overload NEOFORGE ADDS -
+                    // vanilla has only builder(String, ..), which resolves into the minecraft:
+                    // namespace. A multiloader common/ cannot call NeoForge's overload at all, so
+                    // that route was closed here.
+                    //
+                    // It turned out not to be worth reopening. Vanilla builds OIT_DEBUG_FILLED_BOX
+                    // as OitPipelineSet.builder("debug_filled_box", RenderPipeline.builder(
+                    // OIT_DEBUG_FILLED_SNIPPET)).build() and registers it itself - read out of
+                    // RenderPipelines' static initialiser, not assumed - and the neoforge branch's
+                    // custom set is that same construction with no modifiers and a different
+                    // location string. Identical GPU state, so reusing vanilla's set:
+                    //   - needs no OitPipelineSet of our own, hence no NeoForge-only overload and
+                    //     no three mod pipelines landing in minecraft: on Fabric,
+                    //   - needs no registration on either loader, because vanilla already did it,
+                    //   - needs no access widener, because OIT_DEBUG_FILLED_BOX is public where
+                    //     OIT_DEBUG_FILLED_SNIPPET is private.
+                    // What is given up is having the mod's own name on three debug labels.
+                    //
+                    // The OIT stages supply their own depth and colour state, which is why the
+                    // explicit GREATER_THAN_OR_EQUAL on the pipeline above is right there and is
+                    // deliberately not restated here.
+                    .setOitPipelines(RenderPipelines.OIT_DEBUG_FILLED_BOX)
                     .createRenderSetup());
 
     // WHEN IN THE FRAME, which is a decision each loader module makes and this file only
