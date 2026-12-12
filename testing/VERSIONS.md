@@ -198,8 +198,10 @@ needed work, and in Fabric's case so did both instruments. The sections below ar
 rung actually went: the mod's own delta was the known quantity, and the toolchain was not.
 
 For 1.21.11 see `1.21.11-multiloader`; for 1.21.10, `1.21.10-multiloader`; for 1.21.8,
-`1.21.8-multiloader`; for 1.21.5, `1.21.5-neoforge`; for 1.21.3 and 1.21.4, `1.21.3-neoforge`;
-for 1.21 and 1.21.1, `1.21.1-neoforge`. `26.1-neoforge` is the NeoForge-only branch this one
+`1.21.8-multiloader`; for 1.21.5, `1.21.5-multiloader`; for 1.21.3 and 1.21.4,
+`1.21.3-multiloader`; for 1.21 and 1.21.1, `1.21.1-multiloader`. The last three of those were
+single-loader NeoForge branches until the descent recorded at the end of this page, and the
+`-neoforge` branches they supersede are still where each version's own port is written up. `26.1-neoforge` is the NeoForge-only branch this one
 supersedes for NeoForge, and remains the place its own port is recorded in first-person detail —
 it is also the reference this port's vanilla half was taken from.
 
@@ -964,6 +966,53 @@ would have done it silently, by pressing whatever had moved into those pixels. `
 zero matches and on several, so a version that rewords a button fails loudly instead of pressing
 Cancel and reporting that it worked. Worth saying how the pass learned the shape of this: the
 first run knew about neither dialog and reported a stuck client, and the second knew about one.
+
+## The descent to 1.21, which made the range two loaders wide
+
+Three new branches - `1.21.5-multiloader`, `1.21.3-multiloader`, `1.21.1-multiloader` - each cut
+from the one above it rather than from `1.21.8-multiloader`. Every floor below is measured, and
+every one is the oldest build its line published except Fabric at 1.21.5.
+
+| Branch | Minecraft | NeoForge | Fabric API |
+|---|---|---|---|
+| `1.21.5-multiloader` | 1.21.5 | `[21.5.74,)`, 45 of 45 | `>=0.118.1`, 33 of 44 |
+| `1.21.3-multiloader` | 1.21.3, 1.21.4 | `[21.3.56,)`, 45 of 45 | `>=0.106.1`, 10 of 10 |
+| `1.21.1-multiloader` | 1.21, 1.21.1 | `[21.0.143,)`, whole line | `>=0.101.2`, 39 of 39 |
+
+**FORGE IS DELIBERATELY ABSENT BELOW 1.21.8, and not for want of effort.** Forge has no hook that
+draws in the level before 58.0.10: 131 client event classes at 55.1.18 and none of them draws
+there, no frame graph, and `RenderLevelStageEvent` was always NeoForge's. `AddGuiOverlayLayersEvent`
+exists, so the HUD half would work and only the region curtain - the point of the mod - would be
+missing. Mixing into vanilla rendering to fake it was considered and declined. The reason is
+recorded in each branch's `settings.gradle` where the `include 'forge'` used to be.
+
+**1.21.5 was the expensive one, and all four of its faults were real.** `EventBusSubscriber` picks
+its bus PER CLASS on this line, not per method, so one mod-bus listener sharing a class with game-bus
+listeners kills the whole class at CONSTRUCT - and `AutomaticEventSubscriber` names only the first
+offender, so a mixed class reads as one stray listener. That forced the client mod-bus listener into
+its own file. Fabric API 0.114.1 through 0.118.0 cannot apply their own mixins to released 1.21.5
+at all, because they were published against pre-releases. And the Fabric module had been reading
+seven private vanilla render members through `fabric-transitive-access-wideners-v1` without ever
+declaring them, which works on the API builds a branch happens to pin and nowhere else.
+
+**1.21.1 cost one run, for a data file rather than code.** The crafting recipe needs the
+`{"item": "..."}` ingredient form below 1.21.2, where `Ingredient` reads a `HolderSet` above it.
+That is a DATA error - logged once at load, recipe absent afterwards, item still obtainable - so
+every pass that gives itself the Connector passes. Only the loading pass's insistence that the mod
+log NOTHING caught it, the same breadth that caught vanilla's `FileFixUtil` during the 26.1 world
+upgrade.
+
+**WHAT THESE THREE BRANCHES DO NOT ESTABLISH.** Two of them span two Minecraft versions and only
+one version of each span is measured. NeoForge gets the other end free, because 21.0.143 is a 1.21
+build and provisioning it genuinely runs Minecraft 1.21. Fabric API is published per Minecraft
+version and has no equivalent, so **1.21.4 and 1.21 are declared on Fabric and untested**. Those
+ranges are inherited from the single-loader branches, not earned here.
+
+Two debts on the branches above were found during this and left recorded rather than quietly
+fixed: the Fabric modules on 1.21.8, 1.21.10 and 1.21.11 read the same seven render members
+through Fabric API's transitive widener instead of declaring them, which makes their floors
+narrower than necessary and depends on an API that may stop widening; and `1.21.5-neoforge`
+declares `[21.5.79,)` with nothing measured behind it.
 
 ## What is still not covered
 
