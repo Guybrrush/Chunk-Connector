@@ -2,7 +2,6 @@ package com.chunkconnector.admin;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
@@ -75,13 +74,13 @@ public final class AdminService {
         // Loads the chunk if it is not already, which is fine - it is about to be stood in.
         int y = located.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
 
-        // The six-argument overload this used to call is gone from 1.21.3. Its replacement takes a
-        // set of axes to treat as RELATIVE to where the player already is; an empty set means every
-        // coordinate is absolute, which is what a teleport to a region's anchor wants. The trailing
-        // `true` resets the camera to the player - the one other thing the old overload did for
-        // free. Dismounting is handled inside the new call, so nothing is lost there either.
+        // THE SIX-ARGUMENT OVERLOAD STILL EXISTS HERE, and it is the whole call. From 1.21.3 it is
+        // gone and its replacement wants a set of axes to treat as RELATIVE to where the player
+        // already is, plus a flag to reset the camera - an empty set and `true` on the branches
+        // above, which is this call spelled out. Dismounting and the camera are handled inside
+        // this one, so nothing is missing from the shorter form.
         player.teleportTo(located.level(), x + 0.5, y, z + 0.5,
-                Set.of(), player.getYRot(), player.getXRot(), true);
+                player.getYRot(), player.getXRot());
         player.sendSystemMessage(Component.literal("Teleported to "
                         + RegionEditor.resolveName(located.level(), located.region().owner())
                         + "'s region in " + located.level().dimension().location())

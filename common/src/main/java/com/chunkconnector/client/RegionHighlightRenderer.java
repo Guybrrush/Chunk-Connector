@@ -250,10 +250,15 @@ public final class RegionHighlightRenderer {
 
         // Renamed at 1.21.3, and NOT a straight rename: `getMaxBuildHeight()` was exclusive - one
         // past the highest buildable block - while `getMaxY()` is the highest block itself. The
-        // curtain is drawn to the top of that block, so the + 1 is the old value, not an off-by-one.
-        // Dropping it would leave the curtain a block short of the build limit.
-        float bottom = level.getMinY();
-        float top = level.getMaxY() + 1;
+        // curtain is drawn to the top of that block.
+        //
+        // NO + 1 HERE, AND THAT IS NOT THE OFF-BY-ONE IT LOOKS LIKE. getMaxBuildHeight is already
+        // the EXCLUSIVE top, where the getMaxY that replaces it from 1.21.3 returns the highest
+        // block INCLUSIVE - so the branches above add one to reach the same plane this reaches
+        // without it. The two spellings describe an identical curtain; adding one here would draw
+        // it a block above the build limit.
+        float bottom = level.getMinBuildHeight();
+        float top = level.getMaxBuildHeight();
         float seconds = (System.nanoTime() % SHIMMER_PERIOD_NANOS) / 1_000_000_000.0F;
 
         for (ClientRegionCache.Entry region : ClientRegionCache.regions()) {

@@ -50,8 +50,13 @@ public final class FabricRegistration {
             ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker"));
 
 
+    // NO setId ON THE PROPERTIES, because an Item does not carry its own id on this line. From
+    // 1.21.2 the properties hold the ResourceKey and vanilla asserts it is set before the item is
+    // registered; here the key exists only as the argument to Registry.register below, which is
+    // where the binding has always been. The key is still declared once, above, rather than
+    // spelled out at the call.
     public static final ChunkLinkerItem CHUNK_LINKER = new ChunkLinkerItem(
-            new Item.Properties().stacksTo(1).attributes(REACH).setId(CHUNK_LINKER_KEY));
+            new Item.Properties().stacksTo(1).attributes(REACH));
 
 
     public static void register() {
