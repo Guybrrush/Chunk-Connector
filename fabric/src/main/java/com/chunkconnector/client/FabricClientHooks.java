@@ -2,14 +2,12 @@ package com.chunkconnector.client;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
 
-import com.chunkconnector.ModInfo;
 import com.chunkconnector.network.AdminDataPayload;
 import com.chunkconnector.network.ChunkDebugPayload;
 import com.chunkconnector.network.RegionSyncPayload;
@@ -39,9 +37,6 @@ import com.chunkconnector.platform.Net;
  */
 public final class FabricClientHooks {
 
-    private static final ResourceLocation HUD_LAYER =
-            ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "region_overlay");
-
     public static void register() {
         // AFTER_TRANSLUCENT, BECAUSE BEFORE_TRANSLUCENT DOES NOT EXIST ON THIS LINE. The 1.21.8
         // Fabric API offers START, AFTER_SETUP, BEFORE_ENTITIES, AFTER_ENTITIES,
@@ -54,10 +49,22 @@ public final class FabricClientHooks {
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context ->
                 RegionHighlightRenderer.renderLevel(context.camera().getPosition(), context.matrixStack()));
 
-        // Both HUD elements come off one layer, in the order the other two loaders draw them in:
-        // the chunk map sits in a corner and the readout under the crosshair, so they never overlap
-        // and the order between them does not matter.
-        HudElementRegistry.addLast(HUD_LAYER, FabricClientHooks::renderGui);
+        // Both HUD elements come off one callback, in the order the other two loaders draw them
+        // in: the chunk map sits in a corner and the readout under the crosshair, so they never
+        // overlap and the order between them does not matter.
+        //
+        // HudRenderCallback RATHER THAN HudElementRegistry, and the difference is the Fabric API
+        // rather than Minecraft. The named-element registry lives in
+        // net.fabricmc.fabric.api.client.rendering.v1.hud, a package that does not exist on this
+        // line at all - read off fabric-rendering-v1 11.3.0, which offers HudRenderCallback,
+        // HudLayerRegistrationCallback, IdentifiedLayer and LayeredDrawerWrapper and no hud
+        // subpackage. HudRenderCallback draws after the whole HUD, which is where addLast put
+        // these two anyway, and its signature is already (GuiGraphics, DeltaTracker) - so
+        // renderGui is unchanged.
+        //
+        // The named layer went with it. A name is only worth having if something can attach
+        // relative to it, and nothing on this line can.
+        HudRenderCallback.EVENT.register(FabricClientHooks::renderGui);
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             RegionHighlightRenderer.onLoggingOut();

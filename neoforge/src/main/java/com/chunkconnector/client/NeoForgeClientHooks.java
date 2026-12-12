@@ -35,14 +35,23 @@ public final class NeoForgeClientHooks {
 
     // AFTER PARTICLES, and since 1.21.8 that is said by the PARAMETER TYPE rather than by a check.
     //
-    // RenderLevelStageEvent used to be a concrete class carrying a Stage field, so every listener
-    // was called for every stage and opened with `if (getStage() != ...) return;`. From 1.21.8 the
-    // class is abstract with one subclass per stage, and the bus refuses a listener registered
-    // against the abstract parent - "Register a listener to one of its subclasses instead!" - which
-    // is how the 1.21.5 jar came to be rejected on 1.21.8 despite every symbol in it resolving.
+    // AT 1.21.5 THE STAGE IS A FIELD, NOT A TYPE, which is why this method cannot be shared with
+    // the branches above. RenderLevelStageEvent is still a concrete class carrying a Stage here, so
+    // every listener is called for every stage and has to open by rejecting the ones it does not
+    // want. From 1.21.8 the class is abstract with one subclass per stage, and the bus refuses a
+    // listener registered against the abstract parent - "Register a listener to one of its
+    // subclasses instead!" - which is how this very jar comes to be rejected on 1.21.8 despite
+    // every symbol in it resolving.
+    //
+    // The stage CHOICE is unchanged on both sides and is still deliberate: the curtain is
+    // translucent and has to be drawn after everything it blends over, and after particles is the
+    // last stage before weather.
     // Kept here rather than in common/ because it is a fact about NeoForge's bus, not about drawing.
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent.AfterParticles event) {
+    public static void onRenderLevel(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            return;
+        }
         RegionHighlightRenderer.renderLevel(event.getCamera().getPosition(), event.getPoseStack());
     }
 

@@ -74,7 +74,7 @@ public class ChunkDebugTracker {
     }
 
     private void send(ServerPlayer player, int radius) {
-        ServerLevel level = player.level();
+        ServerLevel level = player.serverLevel();
         ChunkPos centre = player.chunkPosition();
         int span = radius * 2 + 1;
         byte[] states = new byte[span * span];

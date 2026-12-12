@@ -18,7 +18,7 @@ import com.chunkconnector.region.RegionStore;
 public class RegionSync {
 
     public static void sendTo(ServerPlayer player) {
-        ServerLevel level = player.level();
+        ServerLevel level = player.serverLevel();
         RegionStore store = RegionStore.get(level);
 
         List<RegionSyncPayload.Entry> entries = new ArrayList<>();
