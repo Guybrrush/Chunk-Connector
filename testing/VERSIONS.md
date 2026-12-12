@@ -1043,11 +1043,46 @@ AND IT SHOWED UP ON EXACTLY ONE OF THE TEN RUNS THAT TOUCH THESE BRANCHES. 1.21.
 not check the format, and Fabric only complains when `options.txt` happens to name the pack. It
 took the one Minecraft version nothing had ever launched to say so.
 
-Two debts on the branches above were found during this and left recorded rather than quietly
-fixed: the Fabric modules on 1.21.8, 1.21.10 and 1.21.11 read the same seven render members
-through Fabric API's transitive widener instead of declaring them, which makes their floors
-narrower than necessary and depends on an API that may stop widening; and `1.21.5-neoforge`
-declares `[21.5.79,)` with nothing measured behind it.
+## The access wideners, and a claim about them that was wrong
+
+Every Fabric module now declares the vanilla render members it reads. They did not before: the
+curtain's `RenderType` is built from members that are private, protected or package-private, and
+the modules reached them through Fabric API's `fabric-transitive-access-wideners-v1`, which widens
+a broad set of render internals for anything that depends on it. Nothing was broken - the jars
+compiled, loaded and drew - but their access to vanilla rested on a list somebody else maintains
+for their own reasons, and a build that stopped widening one member would have failed at FIRST
+DRAW, not at build and not at load.
+
+| Branch | Namespace | Render entries |
+|---|---|---|
+| `1.21.1`, `1.21.3` | named | 8 - the seven `RenderStateShard` fields and the 7-argument `create` |
+| `1.21.5`, `1.21.8`, `1.21.10` | named | 7 |
+| `1.21.11` | named | 2 |
+| `26.1` | official | 2 |
+
+**AND IT WAS FOUR BRANCHES, NOT THE THREE THIS WAS WRITTEN UP AS.** `26.1-multiloader` - this one -
+had the identical gap and was not in the list. The three named branches were the ones noticed; the
+fourth was found only by checking rather than by remembering.
+
+**THE FLOORS DID NOT MOVE, AND THE EARLIER ENTRY HERE SAID THEY WOULD.** It claimed this made the
+floors "narrower than necessary". That was wrong, and each floor turns out to have been sitting on
+a real constraint the whole time: `1.21.8` at `>=0.129.0` is the oldest build its line ever
+published, 11 of 11; `1.21.10` at `>=0.137.0` is the first build carrying `WorldRenderEvents` at
+all, with the three below it lacking the hook; `1.21.11` at `>=0.139.4` is the first build whose
+client even starts, 0.135.1 through 0.139.3 failing to apply their own mixins. The transitive
+widener was never what held any of them up. What the declaration buys is that the dependency is
+the mod's own - which was the half of the original claim that was true.
+
+Counts differ per branch because the render system does, not because some branches declare less of
+the same list. 1.21.11 needs two where 1.21.10 needs seven because it finished pulling
+`RenderStateShard` apart: `LayeringTransform.VIEW_OFFSET_Z_LAYERING`,
+`OutputTarget.ITEM_ENTITY_TARGET`, `RenderSetup.builder` and every builder method this mod calls
+became public there. Five of 1.21.10's seven entries would name members that do not exist at
+1.21.11. Every entry was read with `javap` from that version's own jar - Loom's named jar below
+1.21.11, and `minecraft-merged.jar` directly at 26.1, which ships unobfuscated.
+
+One debt is left on the branches above: `1.21.5-neoforge` declares `[21.5.79,)` with nothing
+measured behind it.
 
 ## What is still not covered
 
