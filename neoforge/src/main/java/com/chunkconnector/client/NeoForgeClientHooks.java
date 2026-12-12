@@ -4,7 +4,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
@@ -12,6 +11,10 @@ import com.chunkconnector.ModInfo;
 
 /**
  * Every client-side NeoForge event this mod listens to, and nothing else.
+ *
+ * <p>THE MOD-BUS LISTENERS ARE NOT HERE, they are in NeoForgeClientModBus, because at 21.5.74 the
+ * annotation picks one bus for a whole class and a class holding both kinds is refused outright.
+ * That note is worth reading before moving anything back in.
  *
  * <p>All three things drawn - the region curtain, the chunk map and the crosshair readout - live in
  * common/ now, because MC 1.21.9 settled on {@code LevelRenderState} for level rendering and
@@ -22,15 +25,6 @@ import com.chunkconnector.ModInfo;
 public final class NeoForgeClientHooks {
 
     private NeoForgeClientHooks() {
-    }
-
-    // Pipelines are handed to the client's pipeline compiler before anything draws with them.
-    // NeoForge is the only one of the three loaders with an event for it; on Forge and Fabric the
-    // pipeline compiles on first draw instead, which is why common/ exposes the pipeline as a field
-    // rather than expecting every module to have somewhere to register it.
-    @SubscribeEvent
-    public static void onRegisterPipelines(RegisterRenderPipelinesEvent event) {
-        event.registerPipeline(RegionHighlightRenderer.REGION_SURFACE_PIPELINE);
     }
 
     // AFTER PARTICLES, and since 1.21.8 that is said by the PARAMETER TYPE rather than by a check.
