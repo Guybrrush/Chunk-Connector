@@ -9,6 +9,8 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -232,7 +234,17 @@ public class AdminPanelScreen extends Screen {
         if (super.mouseClicked(event, doubleClick)) {
             return true;
         }
-        if (event.button() != 0) {
+        // 26.3 RENUMBERED THE MOUSE BUTTONS, and this is the only place in the mod that named one
+        // by its number. InputConstants.MOUSE_BUTTON_LEFT was 0 up to and including 26.2; from
+        // 26.3 it is 1, with middle 2 and right 3. The set is one-based now rather than carrying
+        // GLFW's own numbering, where left is 0.
+        //
+        // So a literal 0 stopped matching the left button and started matching nothing at all:
+        // every click was rejected here, two lines before the row loop, and the owner rows went
+        // silent. The footer buttons kept working throughout, because super.mouseClicked had
+        // already handed those to vanilla widgets, which compare against the constant rather
+        // than a literal - which is why this looked like a bug in the row hit test and is not.
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
             return false;
         }
         double mouseX = event.x();
