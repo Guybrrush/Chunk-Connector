@@ -22,7 +22,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import org.joml.Matrix4f;
@@ -171,22 +170,16 @@ public final class RegionHighlightRenderer {
     // builds, which is the closest thing vanilla has to this and a useful thing to compare
     // against. It is rebuilt here rather than borrowed because a vanilla debug pipeline is free to
     // change for vanilla's reasons, and this surface is the mod's only visual output.
-    private static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
+    // Package-visible, not private: ClientModBus registers it. The listener used to be a method on
+    // this class, which is exactly what kept the branch from loading below 21.5.79 - see that
+    // class. Widened no further than the package, which is all the split needs.
+    static final RenderPipeline REGION_SURFACE_PIPELINE = RenderPipeline
             .builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
             .withLocation(ResourceLocation.fromNamespaceAndPath(
                     ChunkConnector.MODID, "pipeline/region_surface"))
             .withCull(false)
             .withDepthWrite(false)
             .build();
-
-    // Pipelines have to be handed to the client's pipeline compiler before anything draws with
-    // them; an unregistered one has no compiled program behind it. RegisterRenderPipelinesEvent
-    // fires on the mod bus, client side only, after vanilla's own are in - and this class is
-    // already an @EventBusSubscriber, so the listener costs one method.
-    @SubscribeEvent
-    public static void onRegisterPipelines(RegisterRenderPipelinesEvent event) {
-        event.registerPipeline(REGION_SURFACE_PIPELINE);
-    }
 
     private static final RenderType REGION_SURFACE = RenderType.create(
             ChunkConnector.MODID + "_region_surface",
