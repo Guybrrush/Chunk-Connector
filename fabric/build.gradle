@@ -35,15 +35,20 @@ plugins {
 version = mod_version
 group = mod_group_id
 
-// NAMED FOR ITS LOADER, because three modules building `chunkconnector-0.1.0.jar` is one name for
-// three different artifacts. They cannot sit in a directory together, a download gets whichever
-// arrived last.
+// NAMED FOR ITS LOADER AND ITS MINECRAFT VERSION, because the name has to separate artifacts along
+// both axes. Three modules building `chunkconnector-0.1.0.jar` is one name for three artifacts;
+// nine branches building `chunkconnector-fabric-0.1.0.jar` is one name for nine more. They cannot
+// sit in a directory together, and a download gets whichever arrived last.
+//
+// The version axis was found by hitting it: building one test pack per branch put nine identically
+// named jars in one staging tree, and every one had to be renamed by hand on the way in.
 //
 // Version-Runner's modjar.sh globs `chunkconnector-*.jar` per module directory, so it reads these
-// names unchanged. make-instances.sh stages one pack per loader and copies the jar in under its
-// own name, so the packs were never what forced this - each of them only ever held one.
+// names unchanged, and make-instances.sh copies the jar into each pack under its own name.
+// modjar.sh does refuse a directory holding more than one jar, so build/libs needs the old name
+// cleared out after this change: Gradle leaves stale outputs behind rather than removing them.
 base {
-    archivesName = "${mod_id}-fabric"
+    archivesName = "${mod_id}-fabric-${minecraft_version}"
 }
 
 // Mojang ships Java 25 to end users from 26.1, so mods targeting it must too - 21 will not even
