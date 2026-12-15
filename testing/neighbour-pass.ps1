@@ -228,3 +228,9 @@ Check 'both regions are fully unloaded once nobody is near either' `
 ''
 if ($script:Failures -eq 0) { 'ALL NEIGHBOUR ASSERTIONS PASSED' } else { ("FAILURES: " + $script:Failures) }
 $client.Close()
+
+# THE LAST THING THIS PASS DOES, so a runner can tell a finished run from one that died partway.
+# PASS and FAIL counts cannot make that distinction: a pass that dies after four checks reads from
+# outside as a green four-check run, and one did - strict mode stopped this script at an unguarded
+# .Count and the runner reported "OK ... green" over two checks of the twenty it contains.
+'PASS-COMPLETE'
