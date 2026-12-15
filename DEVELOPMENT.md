@@ -524,8 +524,11 @@ config spec is tracked (so the constructor reached `registerConfig`, its second-
 `@EventBusSubscriber` injection runs, and a resource pack is generated for the mod - after which the
 client reaches its resource reload and the title screen with no `ModLoadingException`. That also
 settles item registration indirectly, since `DeferredRegister` entries register during mod loading
-and a missing `setId` throws there. It does NOT settle rendering, networking, commands or the wand,
-because Dev-Harness is NeoForge-only and there is no automated pass on Forge yet.
+and a missing `setId` throws there. It does NOT settle rendering, networking, commands or the wand
+by itself - six log lines cannot. The passes settle those, and they do run on Forge: Dev-Harness
+builds a Forge module alongside its NeoForge and Fabric ones, and loading, visual, admin and
+neighbour are all green on every branch that builds Forge - 1.21.8 on 58.1.26, 1.21.10 on 60.1.18,
+1.21.11 on 61.2.5 and 26.1.2 on 64.1.6.
 
 ### What the Fabric module costs, item by item
 
