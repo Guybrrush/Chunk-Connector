@@ -4,6 +4,14 @@
   "version": "${mod_version}",
   "name": "${mod_name}",
   "description": "Link adjacent chunks into a region that loads and unloads as one unit, so a machine built across a chunk border never has one half ticking against a frozen other half.",
+  "authors": [
+    "Guybrrush"
+  ],
+  "contact": {
+    "homepage": "https://github.com/Guybrrush/Chunk-Connector",
+    "issues": "https://github.com/Guybrrush/Chunk-Connector/issues",
+    "sources": "https://github.com/Guybrrush/Chunk-Connector"
+  },
   "license": "${mod_license}",
   "icon": "logo.png",
   "accessWidener": "chunkconnector.accesswidener",
