@@ -34,13 +34,13 @@ like a source failure when it is not.
 | Minecraft | NeoForge | Result | First error |
 |---|---|---|---|
 | 1.20.2 | 20.2.93 | tooling | ModDevGradle cannot target it (`artifactManifestEntries`) |
-| 1.20.4 | 20.4.253 | 85 errors | `AdminActionPayload` — the payload API |
+| 1.20.4 | 20.4.253 | 85 errors | `AdminActionPayload` â the payload API |
 | 1.20.6 | 20.6.144 | 26 errors | `AdminActionPayload` |
 | 1.21 | 21.0.167 | compiles | |
 | 1.21.1 | 21.1.268 | compiles | |
-| 1.21.3 | 21.3.100 | 6 errors | `AdminService:77` — no suitable method |
-| 1.21.4 | 21.4.161 | 6 errors | `AdminService:77` — same |
-| **1.21.5** | 21.5.101 | 40 errors | `RegionActivator:90` — `TicketType` reworked |
+| 1.21.3 | 21.3.100 | 6 errors | `AdminService:77` â no suitable method |
+| 1.21.4 | 21.4.161 | 6 errors | `AdminService:77` â same |
+| **1.21.5** | 21.5.101 | 40 errors | `RegionActivator:90` â `TicketType` reworked |
 | 1.21.8 | 21.8.57 | 60 errors | `RegionActivator:90` |
 | 1.21.10 | 21.10.64 | 74 errors | `RegionActivator:90` |
 | 1.21.11 | 21.11.48 | 142 errors | `AdminActionPayload` |
@@ -48,7 +48,7 @@ like a source failure when it is not.
 | 26.2 | 26.2.0.95 | 101 errors | `AdminActionPayload` |
 | 26.3 | 26.3.0.119 | 101 errors | `AdminActionPayload` |
 
-There is **no NeoForge for 1.20.1** — that line is Forge only. NeoForge begins at 1.20.2, where
+There is **no NeoForge for 1.20.1** â that line is Forge only. NeoForge begins at 1.20.2, where
 the tooling will not cooperate, so a NeoForge-only mod effectively starts at 1.20.4.
 
 **The probe's "first error" is the first the COMPILER reached, not the first that matters.** It
@@ -57,14 +57,14 @@ worked example: the probe blamed `TicketType` at `RegionActivator:90`, and the j
 in `RegionHighlightRenderer`'s static initialiser, long before any ticket is taken. Read the
 column as "there is work in here", not as a diagnosis.
 
-The error counts are not a difficulty ranking either. 1.21.5's 40 are one change — `TicketType`
-stopped being generic — hit forty times.
+The error counts are not a difficulty ranking either. 1.21.5's 40 are one change â `TicketType`
+stopped being generic â hit forty times.
 
 **And the counts go stale the moment a port lands.** Every number above was measured against the
 *1.21.1 branch's* source. Compiling the ported 1.21.3 source against 1.21.5 gave **17** errors,
 not 40, because the 1.21.3 and 1.21.4 work had already fixed several of them. Two of those 17
-clusters the probe had never mentioned at all — the NBT accessors returning `Optional`, and
-`Item.appendHoverText` — since the probe only ever reported the first error per file.
+clusters the probe had never mentioned at all â the NBT accessors returning `Optional`, and
+`Item.appendHoverText` â since the probe only ever reported the first error per file.
 
 So the table is a map drawn from one starting point. It says where work is, not how much is left
 from where the climb has actually reached.
@@ -83,7 +83,7 @@ Register a listener to one of its subclasses instead!
 Every symbol resolves. `RenderLevelStageEvent` exists, the method signature is unchanged, the
 class loads. What changed is a **runtime contract**: the event became abstract, and NeoForge now
 refuses a listener registered against it rather than against a concrete subclass. The jar is
-rejected during subscriber registration, before any of the mod's own code runs — the same point
+rejected during subscriber registration, before any of the mod's own code runs â the same point
 in startup where 1.21.5 rejected the 1.21.3 jar, but for a reason of a completely different kind.
 
 A compile probe cannot see this, because the old spelling still compiles.
@@ -95,12 +95,12 @@ loader will accept it, launched on each version through `../Version-Runner` and 
 three passes: `loading-pass.ps1` (9 assertions), `visual-pass.ps1` (7) and `admin-pass.ps1` (14).
 
 A control run comes first every time. If the runner itself is broken, a failure higher up means
-nothing — and on this rung the control was not a formality. See "the instrument broke first".
+nothing â and on this rung the control was not a formality. See "the instrument broke first".
 
 | Minecraft | NeoForge | Loads | Loading | Visual | Admin |
 |---|---|---|---|---|---|
 | 1.21.5 | 21.5.101 | yes | 9/9 | 7/7 | 14/14 |
-| 1.21.8 | 21.8.57 | **no** — `RenderLevelStageEvent` is abstract now | | | |
+| 1.21.8 | 21.8.57 | **no** â `RenderLevelStageEvent` is abstract now | | | |
 
 **Re-measured after the passes converged.** The five scripts in `testing/` are
 byte-identical on every branch now, so their assertion counts are a property of the
@@ -110,16 +110,20 @@ scripts rather than of this branch: `loading-pass.ps1` 20, `visual-pass.ps1` 14,
 On this branch, NeoForge 21.5.79 ran 20/20 loading, 14/14 visual, 15/15 admin and 10/10
 neighbour.
 
-The floor probe skips this branch: its table probes 21.5.74 while the branch floors at
-`[21.5.79,)`, and a build below an existing floor is refused by the loader rather than
-by the API, so probing it would measure the floor instead of the mod. These four runs
+The floor probe used to skip this branch: its table probes 21.5.74 while the branch floored
+at `[21.5.79,)`, and a build below an existing floor is refused by the loader rather than
+by the API, so probing it would have measured the floor instead of the mod. Those four runs
 were driven by hand at 21.5.79 for that reason.
+
+Both have since changed. The floor is now `[21.5.74,)` - see the mod-bus note below - so the
+probe's rung is no longer below it, and `run-passes.sh` has measured all four passes at both
+21.5.74 and 21.5.101.
 
 The sentence and table above record the earlier climb, with the pre-convergence scripts,
 and are left as they were measured.
 
 **This branch supports `[1.21.5]` exactly, and the boundary is clean on both sides.** NeoForge
-never shipped a stable 1.21.6 or 1.21.7 — the release lines go 21.5 straight to 21.8 — so there
+never shipped a stable 1.21.6 or 1.21.7 â the release lines go 21.5 straight to 21.8 â so there
 is no version between this branch and the next one to argue about. The same thing happened at
 1.21.2, below the `1.21.3-neoforge` branch.
 
@@ -128,24 +132,24 @@ For 1.21.3 and 1.21.4 see `1.21.3-neoforge`; for 1.21 and 1.21.1, `1.21.1-neofor
 ### What 1.21.5 needed
 
 Seventeen compile errors in five files, which came down to four unrelated changes plus a tooltip
-signature. No data or asset changes at all this time — the recipe schema and the item model
+signature. No data or asset changes at all this time â the recipe schema and the item model
 definition added for 1.21.4 both carried over untouched.
 
-**`RegionHighlightRenderer` — the render pipeline.** This is the one that stopped the jar. 1.21.5
+**`RegionHighlightRenderer` â the render pipeline.** This is the one that stopped the jar. 1.21.5
 replaced the shader-state system with pipelines, and most of the old `CompositeState` moved
 wholesale into one: the shader pair, blend function, depth test, culling, write masks, vertex
-format and draw mode. What stays on `CompositeState` is the part that is not GPU state — the
+format and draw mode. What stays on `CompositeState` is the part that is not GPU state â the
 layering and output target. The pipeline is built from vanilla's `DEBUG_FILLED_SNIPPET` plus the
 two deviations the curtain needs, `withCull(false)` and `withDepthWrite(false)`, and has to be
 handed to NeoForge through `RegisterRenderPipelinesEvent` or it has no compiled program behind it.
 
-**`RegionActivator` — the ticket rework.** `TicketType` stopped being generic and became a
+**`RegionActivator` â the ticket rework.** `TicketType` stopped being generic and became a
 *registry object*: a record of timeout, persistence and `TicketUse`, registered through a
 `DeferredRegister`. `addRegionTicket(type, pos, distance, value)` became
 `addTicketWithRadius(type, pos, radius)`.
 
-The arithmetic is unchanged — `addTicketWithRadius` computes `ChunkLevel.byStatus(FULL) - radius`,
-which is exactly what "distance" meant before — so radius 0 and radius 2 still mean level 33 and
+The arithmetic is unchanged â `addTicketWithRadius` computes `ChunkLevel.byStatus(FULL) - radius`,
+which is exactly what "distance" meant before â so radius 0 and radius 2 still mean level 33 and
 level 31, and the whole mechanism argument in `RegionActivator`'s class comment survives intact.
 The ticket's `value` argument is gone, and nothing is lost with it: tickets now live in a per-chunk
 list and are deduplicated by type and level, which is what the value and its comparator existed to
@@ -154,12 +158,12 @@ do.
 1.21.5 also split ticket bookkeeping into a loading tracker and a simulation tracker, so
 "load but do not simulate" is now *declarable* through `TicketUse.LOADING` rather than something
 you get by choosing the right level. That makes a two-ticket-type design look like the intended
-way to express WARMING and ACTIVE. The mod deliberately does not use it — both phases share one
-`LOADING_AND_SIMULATION` type — and the reasoning is written out in `RegionActivator`. Briefly: the
+way to express WARMING and ACTIVE. The mod deliberately does not use it â both phases share one
+`LOADING_AND_SIMULATION` type â and the reasoning is written out in `RegionActivator`. Briefly: the
 two designs produce the same chunk states, and the single-type one keeps the atomic promotion a
 matter of re-minimising one list rather than two trackers converging.
 
-**`RegionStore` and `ChunkRegion` — SavedData became codec-based.** The `save(CompoundTag,
+**`RegionStore` and `ChunkRegion` â SavedData became codec-based.** The `save(CompoundTag,
 Provider)` hook is gone entirely; a `SavedData` is now declared by a `SavedDataType` holding an id,
 a constructor and a `Codec`. This is a rewrite rather than an adjustment, and it is the change with
 the most room to go quietly wrong, so two things about it are worth stating:
@@ -171,29 +175,43 @@ the most room to go quietly wrong, so two things about it are worth stating:
   loads here.
 - **Decoding goes through `addRegion`, not straight into the maps.** The chunk index is derived
   state, and a codec that filled `regions` directly would load a world where `regionAt` returned
-  null for every chunk — every region present in the admin panel and none of them owning anything.
+  null for every chunk â every region present in the admin panel and none of them owning anything.
 
 **`ChunkLinkerItem.appendHoverText`** takes a `Consumer<Component>` instead of a `List`, plus a
 `TooltipDisplay`. The tooltip lines are the item's own instructions rather than the display of a
 data component, so nothing in `TooltipDisplay` applies to them.
 
-**Not needed, though the warning says otherwise.** `@EventBusSubscriber`'s `bus` argument is
+**Needed after all, and the warning is the price.** `@EventBusSubscriber`'s `bus` argument is
 deprecated for removal, and by 1.21.5 the real annotation has only `value` and `modid` — `bus`
-survives as a compatibility shim. `AutomaticEventSubscriber` now picks the bus **per method** by
-testing the event for `IModBusEvent`, which is why `RegionHighlightRenderer` can hold both a
-game-bus render listener and a mod-bus pipeline listener. The argument is still passed in
-`Payloads` so the line does not drift from the 1.21.1 branch, where deleting it would silently
-drop 1.21 support.
+survives as a compatibility shim. `AutomaticEventSubscriber` picks the bus **per method** by
+testing the event for `IModBusEvent`, which would let one class hold both a game-bus render
+listener and a mod-bus pipeline listener. It does that only from 21.5.79. Below that the
+deprecated argument is the only thing deciding, so it is passed in both `Payloads` and
+`ClientModBus` — and the two compile warnings each of them raises are what buys the bottom of
+this branch's range.
 
-**That inference has a floor, and it is why this branch declares one.** Picking the bus per method
-arrived between NeoForge 21.5.78 and 21.5.79. On 21.5.78 and every final below it, this mod does
-not load at all - `RegisterRenderPipelinesEvent` reaches the common bus and the client dies during
-mod loading with `IllegalArgumentException: IModBusEvent events are not allowed on the common
-NeoForge bus! Use a mod bus instead.` Same Minecraft version, same declared Minecraft range: the
-`minecraft` pin decides which NeoForge *line* can load the jar and says nothing about where in
-that line. Found by binary search over the line's finals, not assumed, and the loading pass is
-green on 21.5.79. Hence `neo_version_range=[21.5.79,)`, which turns a crash during mod loading
-into `Mod chunkconnector requires neoforge 21.5.79 or above`.
+**That floor was the mod's own, and it has been removed.** Picking the bus per method arrived
+between NeoForge 21.5.78 and 21.5.79. While `RegionHighlightRenderer` held the pipeline listener
+alongside its render listeners, 21.5.78 and every final below it refused the mod outright —
+`RegisterRenderPipelinesEvent` reached the common bus and the client died during mod loading with
+`IllegalArgumentException: IModBusEvent events are not allowed on the common NeoForge bus! Use a
+mod bus instead.` Same Minecraft version, same declared Minecraft range: the `minecraft` pin
+decides which NeoForge *line* can load the jar and says nothing about where in that line. Found by
+binary search over the line's finals, not assumed. That gave `[21.5.79,)`.
+
+**What the search measured was the arrangement, not the API.** `ClientModBus` now holds the
+mod-bus listener on its own, as `NeoForgeClientModBus` already did on 1.21.5-multiloader — which
+is why that branch floored at 21.5.74 while this one refused five builds it could have taken. The
+range is now `[21.5.74,)`, and 21.5.74 is the oldest build this line published, so nothing is left
+below it to refuse.
+
+Measured at both ends rather than inferred from the sibling branch, because splitting a class is
+exactly the change that fixes the old build and quietly breaks the new one:
+
+| NeoForge | loading | visual | admin | neighbour |
+| --- | --- | --- | --- | --- |
+| 21.5.74 (new floor, oldest published) | 20/20 | 14/14 | 15/15 | 10/10 |
+| 21.5.101 (what it builds against) | 20/20 | 14/14 | 15/15 | 10/10 |
 
 ### Why the loop passed a build that could not be played
 
@@ -212,7 +230,7 @@ that catches both.
 
 Broad has a price, paid immediately when the assertion was back-ported to the `1.21.1-neoforge`
 branch: it failed at 1.21 on NeoForge rewriting the mod's own `chunkconnector-server.toml`. Not
-a mod bug. The config spec differs by version — 21.1 writes 1144 bytes where 21.0 writes 1097 —
+a mod bug. The config spec differs by version â 21.1 writes 1144 bytes where 21.0 writes 1097 â
 so each version rejects the other's file, and the `Version-Runner` run directory is shared by
 every version the climb tests. Both passes now delete that file along with their world, so a run
 starts from the spec of the version under test. The assertion itself was left alone: it cannot
@@ -236,7 +254,7 @@ the stage check is replaced by subscribing to `RenderLevelStageEvent.AfterPartic
 file: the subclass does not exist at 1.21.5, and the bare class is rejected at 1.21.8. This is
 unlike the item model definition at 1.21.4, which earlier versions simply ignored.
 
-So the next branch's first job is that listener. What follows it is unknown — the compile probe's
+So the next branch's first job is that listener. What follows it is unknown â the compile probe's
 60 errors for 1.21.8 were measured against the 1.21.1 source and are stale by three ports, and in
 any case this failure is of a kind the probe cannot see at all.
 
@@ -265,8 +283,8 @@ world loading on 1.21.3. It did not; the measuring device did.
 
 `Inventory.selected` was a public field up to 1.21.4 and the harness assigned it directly. At
 1.21.5 the field is private, behind `setSelectedSlot`/`getSelectedItem`. Making a public field
-private is not a compile error for an already-built jar — it is an `IllegalAccessError` thrown at
-the call — so the harness loaded fine and failed only when `hold` was used.
+private is not a compile error for an already-built jar â it is an `IllegalAccessError` thrown at
+the call â so the harness loaded fine and failed only when `hold` was used.
 
 The control run should have caught it and did not, for an embarrassing reason: the control sent
 `hold minecraft:stone`, which is not what `hold` takes. The harness correctly answered *"hold
@@ -274,7 +292,7 @@ needs a hotbar slot, 0-8"*, the refusal was read as the verb working, and the re
 for the mod's own loading pass to find it.
 
 The lesson is narrow and worth having: **a verb that refuses bad input has not been tested.** A
-control has to drive each verb the way the passes drive it — `hold 0`, not `hold <an item>` — or
+control has to drive each verb the way the passes drive it â `hold 0`, not `hold <an item>` â or
 it only proves the argument parsing works, which is the part that never breaks across versions.
 
 Both fixes live in `Compat.java`, and both were then re-checked on 1.21.1, where the field path
@@ -284,14 +302,14 @@ a change made for a new version does not quietly break an old one.
 The harness is therefore **one jar for every version**, with the handful of genuine differences
 confined to `Compat.java`, rather than a branch per version. Two reasons. A rebuilt-per-version
 instrument changes at the same moment the mod does, which is precisely the ambiguity this whole
-setup exists to remove. And the harness keeps learning things about testing — that a booting
-client accepts commands and silently does nothing, that a paused client swallows clicks — which
+setup exists to remove. And the harness keeps learning things about testing â that a booting
+client accepts commands and silently does nothing, that a paused client swallows clicks â which
 are true at every version and would otherwise need back-porting to every branch forever.
 
 ### The admin panel, which used to be the gap on this page
 
 This section used to say the panel's buttons were never pressed, and that the rewritten
-`teleportTo` was correct only by reading vanilla's source — weaker evidence than anything else
+`teleportTo` was correct only by reading vanilla's source â weaker evidence than anything else
 here. The harness grew `mouse` and `key`, and `admin-pass.ps1` now presses them.
 
 The teleport is the one that mattered. The new call takes a set of axes to treat as **relative**,
