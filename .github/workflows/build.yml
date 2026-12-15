@@ -4,9 +4,23 @@ name: Build
 # itself. Neither the Minecraft version nor the loader identifies a branch on its
 # own: one branch builds all three loaders from shared sources, and shares its
 # Minecraft version with the single-loader branch for that line.
+
+# A docs-only or testing-only push changes nothing this workflow builds, and a full build runs to
+# about 11 minutes on the branches carrying three loaders. Nothing under testing/ and no .md file
+# is a build input: the source sets read common/ and each module's own src/, the built jar carries
+# no markdown, and mod_license is a string in gradle.properties rather than a file that is read.
+#
+# A commit that touches one of these AND a source file still builds. paths-ignore skips a run only
+# when EVERY changed path matches, which is the behaviour wanted here rather than a risk to it.
 on:
   push:
+    paths-ignore:
+      - '**.md'
+      - 'testing/**'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'testing/**'
   workflow_dispatch:
 
 # A newer push supersedes an in-flight run on the same branch.
