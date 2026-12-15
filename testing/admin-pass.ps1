@@ -99,6 +99,7 @@ function Region-Count {
 
 $ROW_HEIGHT = 20
 $TOP = 38
+$BOTTOM_MARGIN = 36
 
 function Gui-Size {
     $s = Send-Verb 'status' -Quiet
@@ -122,12 +123,62 @@ function Row-Y        { param($i) return $TOP + $i * $ROW_HEIGHT }
 
 # Click targets, each the middle of the box AdminPanelScreen hit-tests.
 #
+# THESE TARGETS ASSUME THE LIST HAS NEVER BEEN SCROLLED, and nothing the panel says reveals
+# whether it has.
+#
+# AdminPanelScreen draws row i at `listTop + i * ROW_HEIGHT - scroll`. Row-Y omits that last
+# term, so every point below is the row's position at scroll 0. True for every pass so far,
+# because none of them sends a scroll and the mod clamps scroll to 0 whenever the rows fit. It
+# is an assumption all the same, and an unstated one is what this project keeps paying for: a
+# target computed from stale rules does not fail where it is wrong. It clicks somewhere
+# harmless and answers handled=false, which reads as a dead panel rather than a bad target.
+#
+# That is not hypothetical here. A literal mouse-button number in AdminPanelScreen went wrong
+# at 26.3 and presented exactly that way - handled=false on every row - and the pass could not
+# see it, because the instrument restated the same constant the mod did. The lesson is the
+# reason for this block: anything mirrored from the mod has to say so and check what it can.
+#
+# WHAT CAN BE CHECKED FROM HERE is the half that bites first and bites silently: whether the
+# point is inside the list viewport at all. The mod's hovering() refuses anything outside
+# listTop .. height - BOTTOM_MARGIN, so a row past the bottom answers handled=false however
+# right the rest of the arithmetic is. At the 854x480 dev window and guiScale 2 the viewport is
+# 166 GUI units and holds 8 rows; a pass that grew past that would start reporting a dead panel.
+#
+# WHAT CANNOT is the scroll itself. So it is a contract: a pass that ever needs to scroll must
+# stop using these functions rather than quietly drift away from what the panel draws.
+function Assert-Row-Visible {
+    param($g, $i)
+    $y = (Row-Y $i) + 9
+    $bottom = $g.H - $BOTTOM_MARGIN
+    if ($y -lt $TOP -or $y -gt $bottom) {
+        throw ("admin-pass.ps1: row $i would be clicked at y=$y, outside the list viewport " +
+               "$TOP..$bottom (window is $($g.H) GUI units tall). AdminPanelScreen.hovering() " +
+               "rejects that, so the click would answer handled=false and look like a dead " +
+               "panel. Either the window is too small for this many rows, or the list has been " +
+               "scrolled - these targets are the unscrolled positions.")
+    }
+}
+
 # The inner brackets are not decoration: PowerShell binds the comma TIGHTER than +, so
 # `@(a + 40, b + 9)` means `a + (40, b) + 9` and quietly builds a two-element array of the wrong
 # thing. Spelt out, it fails at the arithmetic instead.
-function Row-Point    { param($g, $i) return @((((Panel-Left $g) + 40)),  (((Row-Y $i) + 9))) }
-function Go-Point     { param($g, $i) return @((((Panel-Right $g) - 92)), (((Row-Y $i) + 9))) }
-function Delete-Point { param($g, $i) return @((((Panel-Right $g) - 37)), (((Row-Y $i) + 9))) }
+function Row-Point {
+    param($g, $i)
+    Assert-Row-Visible $g $i
+    return @((((Panel-Left $g) + 40)),  (((Row-Y $i) + 9)))
+}
+
+function Go-Point {
+    param($g, $i)
+    Assert-Row-Visible $g $i
+    return @((((Panel-Right $g) - 92)), (((Row-Y $i) + 9)))
+}
+
+function Delete-Point {
+    param($g, $i)
+    Assert-Row-Visible $g $i
+    return @((((Panel-Right $g) - 37)), (((Row-Y $i) + 9)))
+}
 
 function Click-At {
     param($Point, [string] $What, [bool] $ExpectHandled = $true)
