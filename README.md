@@ -1,6 +1,8 @@
 # Chunk Connector
 
 Link adjacent chunks so they load, start running and stop as one.
+This is meant to fix chunk borders breaking machines. Initially created to fix machines from the 
+Create Mod, but should also work with any redstone or modded machine that breaks from chunk borders
 
 Build a machine across a chunk border and it eventually comes back broken: a crane parked somewhere
 it should never have stopped, an assembly that kept turning long past its target. This stops that.
@@ -23,22 +25,10 @@ Two branches per Minecraft version. The `-multiloader` branch builds every loade
 version from one set of shared sources, and is where current work lands. The `-neoforge` branch
 builds NeoForge alone.
 
-- No 1.21.2, 1.21.6, 1.21.7 or 1.21.9. NeoForge never shipped a stable build for any of them, so
-  those gaps are gaps in the loader rather than in this mod.
-- 26.1.2 is where Minecraft's version numbering changes. 1.21.11 is the last of the 1.21 line and
-  26.1 the first above it, so those two branches are adjacent despite the jump.
-- Every 26.x branch needs Java 25, which is what Mojang ships from those versions. Every 1.21
-  branch runs on 21.
-- Forge appears only from 1.21.8 to 26.1.2. Below that it has no hook for drawing in the level, and
-  its client event package carries none before 58.0.10. Above it the hook survives, but the
-  rendering API it drew with was removed from the game.
-
-Not published yet. Build from the branch for your version in the meantime.
-
 Needs to be on the server. Clients need it too, for the outlines, the chunk map and the admin
 screen.
 
-## What it does
+## How it works
 
 - Mark the chunks a machine sits on with the **Chunk Connector**, crafted from a sheet of paper and
   a feather. Right-click a block to link its chunk, left-click to unlink it. Chunks have to touch
