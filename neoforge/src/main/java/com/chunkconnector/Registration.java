@@ -95,9 +95,14 @@ public class Registration {
                     new AttributeModifier(
                             ResourceLocation.fromNamespaceAndPath(ModInfo.MODID, "chunk_linker_reach"),
                             3.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
-                    // Both hands: the outline renderer and the crosshair readout already treat
-                    // the item as active in either, so reach should not disagree with them.
-                    EquipmentSlotGroup.HAND)
+                    // MAINHAND only. BLOCK_INTERACTION_RANGE is a player attribute, not a
+                    // per-item one, so a modifier granted from either hand raises the reach
+                    // the player gets with whatever the OTHER hand holds: with the linker in
+                    // the off hand, a pickaxe or a stack of blocks in the main hand reached 18
+                    // blocks too, which is a plain exploit. The outline curtain and the
+                    // crosshair readout still treat the item as active in either hand, since
+                    // each checks the hands itself instead of reading this attribute.
+                    EquipmentSlotGroup.MAINHAND)
             .build();
 
     // registerItem, NOT register, and the difference is not cosmetic.
