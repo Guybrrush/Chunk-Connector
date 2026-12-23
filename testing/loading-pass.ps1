@@ -597,6 +597,67 @@ $reloadComplaints = Get-ModComplaints $log $logMark
 Check 'reopening the world logged nothing about this mod' `
     (@($reloadComplaints).Count -eq 0) ("first: " + ($reloadComplaints | Select-Object -First 1))
 
+
+# --- THE REACH MODIFIER IS GRANTED FROM THE MAIN HAND ONLY ---
+#
+# BLOCK_INTERACTION_RANGE is an attribute of the PLAYER, not of the item that granted it, so a
+# modifier declared for both hands gives the extended reach to whatever the OTHER hand holds. The
+# mod shipped that way once: with the linker in the off hand, a pickaxe in the main hand placed
+# and broke blocks at four times the normal range. Nothing here could see it, because no pass had
+# ever read the attribute.
+#
+# Asserted as RATIOS, not as numbers. The bare range is 4.5 in survival but 5 in creative, where
+# vanilla adds its own creative_mode_block_range modifier, and the dev client's world is creative:
+# hardcoding 4.5 and 18 failed all three checks on a build whose reach was correct. What the mod
+# promises is four times whatever the player already had, so that is what this measures.
+#
+# `item replace` rather than `give` plus a keypress: the slot `give` lands in has to be guessed,
+# and swapping hands would depend on F still being bound in whatever options.txt the dev client
+# happens to have written.
+# The id changes in the middle of this range: 1.21 and 1.21.1 register the attribute as
+# minecraft:player.block_interaction_range, 1.21.3 and later as the bare name. Resolved by ASKING
+# rather than from the Minecraft version, so the next branch needs no edit here. A refused command
+# comes back as an ERR reply, not an exception, which is what the probe tests.
+#
+# Both forms were read out of the versions' own jars, NOT from their lang files: 1.21.1 keys this
+# attribute as attribute.name.generic.block_interaction_range while registering it under
+# `player.`, so the lang file names a prefix that is the id on no version at all. The first
+# attempt here trusted that key, and 1.21.1 refused both candidates and stopped the pass.
+$script:ReachAttr = ''
+function Get-ReachAttr {
+    if ($script:ReachAttr -ne '') { return $script:ReachAttr }
+    foreach ($id in @('minecraft:block_interaction_range',
+                     'minecraft:player.block_interaction_range')) {
+        $probe = Send-Verb ('cmd attribute @s ' + $id + ' get') -Quiet
+        if ($probe -notlike 'ERR *') { $script:ReachAttr = $id; return $id }
+    }
+    throw 'no block interaction range attribute id answered'
+}
+
+function Get-Reach {
+    $reply = Send-Verb ('cmd attribute @s ' + (Get-ReachAttr) + ' get') -Quiet
+    if ($reply -match '([0-9]+(?:[.,][0-9]+)?)[^0-9]*$') {
+        return [double](($Matches[1]) -replace ',', '.')
+    }
+    return -1
+}
+
+Send-Verb 'cmd item replace entity @s weapon.mainhand with minecraft:air' -Quiet | Out-Null
+Send-Verb 'cmd item replace entity @s weapon.offhand with minecraft:air' -Quiet | Out-Null
+$bareReach = Get-Reach
+Check 'the attribute reads back with empty hands' ($bareReach -gt 0) "got $bareReach"
+
+Send-Verb 'cmd item replace entity @s weapon.mainhand with chunkconnector:chunk_linker' -Quiet | Out-Null
+$mainReach = Get-Reach
+Check 'the linker in the main hand quadruples reach' `
+    ([math]::Abs($mainReach - 4 * $bareReach) -lt 0.001) "bare $bareReach, main $mainReach"
+
+Send-Verb 'cmd item replace entity @s weapon.mainhand with minecraft:diamond_pickaxe' -Quiet | Out-Null
+Send-Verb 'cmd item replace entity @s weapon.offhand with chunkconnector:chunk_linker' -Quiet | Out-Null
+$offReach = Get-Reach
+Check 'the linker in the off hand leaves the main hand at the bare reach' `
+    ([math]::Abs($offReach - $bareReach) -lt 0.001) "bare $bareReach, off $offReach"
+
 ''
 if ($script:Failures -eq 0) { 'ALL ASSERTIONS PASSED' } else { ("FAILURES: " + $script:Failures) }
 $client.Close()
