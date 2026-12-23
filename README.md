@@ -25,6 +25,9 @@ Two branches per Minecraft version. The `-multiloader` branch builds every loade
 version from one set of shared sources, and is where current work lands. The `-neoforge` branch
 builds NeoForge alone.
 
+Versions not listed are not supported. NeoForge never shipped a stable build for them, and
+these branches follow NeoForge.
+
 Needs to be on the server. Clients need it too, for the outlines, the chunk map and the admin
 screen.
 
