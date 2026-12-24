@@ -127,6 +127,10 @@ screen.
 
 Builds with `./gradlew build`. JDK 21.
 
+## Credits
+
+Item artwork and mod icon by [oRandomy](https://www.fiverr.com/orandomy).
+
 ## License
 
 [LGPL-3.0-or-later](COPYING.LESSER), with the GPL text it builds on in [`COPYING`](COPYING).
