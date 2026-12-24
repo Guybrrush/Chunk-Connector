@@ -61,6 +61,10 @@ This branch holds no code. Every Minecraft version is on its own pair of branche
 Builds with `./gradlew build`. Each branch carries a `DEVELOPMENT.md` covering the chunk ticket
 levels it is built on, and a `TESTING.md` with the procedure for proving it still works.
 
+## Credits
+
+Item artwork and mod icon by [oRandomy](https://www.fiverr.com/orandomy).
+
 ## License
 
 [LGPL-3.0-or-later](COPYING.LESSER), with the GPL text it builds on in [`COPYING`](COPYING).
