@@ -13,6 +13,7 @@ displayURL="https://github.com/Guybrrush/Chunk-Connector"
 # item sprite, so it has detail that smooth scaling preserves and nearest-neighbour would chew up.
 logoFile="logo.png"
 authors="Guybrrush"
+credits="Item artwork and mod icon by oRandomy (https://www.fiverr.com/orandomy)"
 description='''
 Link adjacent chunks into a region that loads and unloads as one unit.
 
