@@ -129,6 +129,10 @@ JDK 25, then `./gradlew build`.
 - [`DEVELOPMENT.md`](DEVELOPMENT.md) covers how it works inside
 - [`TESTING.md`](TESTING.md) is the procedure for checking it does what it claims
 
+## Credits
+
+Item artwork and mod icon by [oRandomy](https://www.fiverr.com/orandomy).
+
 ## License
 
 [LGPL-3.0-or-later](COPYING.LESSER), with the GPL text it builds on in [`COPYING`](COPYING).
