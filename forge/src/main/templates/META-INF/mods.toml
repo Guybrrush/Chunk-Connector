@@ -10,6 +10,7 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 logoFile="logo.png"
+credits="Item artwork and mod icon by oRandomy (https://www.fiverr.com/orandomy)"
 description='''Link adjacent chunks into a region that loads and unloads as one unit, so a machine built across a chunk border never has one half ticking against a frozen other half.'''
 
 [[dependencies.${mod_id}]]
