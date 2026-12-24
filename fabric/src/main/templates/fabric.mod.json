@@ -7,6 +7,14 @@
   "authors": [
     "Guybrrush"
   ],
+  "contributors": [
+    {
+      "name": "oRandomy",
+      "contact": {
+        "homepage": "https://www.fiverr.com/orandomy"
+      }
+    }
+  ],
   "contact": {
     "homepage": "https://github.com/Guybrrush/Chunk-Connector",
     "issues": "https://github.com/Guybrrush/Chunk-Connector/issues",
